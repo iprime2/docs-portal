@@ -78,7 +78,7 @@ Every file the portal serves is the owner's identity, bank or tax document. On t
 
 - **Always:** check the signed-in user's numeric GitHub ID against the allowlist, server-side, on every page and route handler; serve only paths found in the documents repository's tree, never a path built from raw input; send `Cache-Control: private, no-store` with file bytes; keep the GitHub token in server code only.
 - **Never:** write real file or folder names or contents from the documents repository, the owner's GitHub ID or any token into code, tests, fixtures, logs, commits or PR text (use made-up fixtures); put file paths or names in application logs or error reports; send a document to a third-party service, including for preview, compression or conversion; serve a file on the deny-list.
-- **Ask first:** a new route that returns file bytes, any share or public link, any write to the documents repository.
+- **Ask first:** a new route that returns file bytes, any share or public link, any write to the documents repository, a dependency that needs an install script (`.npmrc` keeps them off), a GitHub Action not made by GitHub or not pinned to a full commit SHA.
 
 ## Hardening Controls
 

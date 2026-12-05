@@ -1,0 +1,88 @@
+name: Security
+
+# Supply-chain and code checks on every pull request and push to main, and weekly, since new advisories appear
+# without a push. Actions are pinned to full commit SHAs; Dependabot (.github/dependabot.yml) keeps them current.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Lockfile pulls only from the npm registry, each package with a sha512 hash
+        run: |
+          jq -e '[.packages | to_entries[] | select(.key != "" and (.value.link | not) and (.value.inBundle | not)) | .value]
+            | all((.resolved // "" | startswith("https://registry.npmjs.org/")) and (.integrity // "" | startswith("sha512-")))' \
+            package-lock.json
+      - name: Install scripts stay off (.npmrc)
+        run: grep -qx 'ignore-scripts=true' .npmrc
+      - run: npm ci
+      - name: Registry signatures and provenance
+        run: npm audit signatures
+      - name: No known high or critical vulnerabilities
+        run: npm audit --audit-level=high
+      - name: New dependencies in this pull request (vulnerabilities and known malware)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - .claude
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+
+  sensitive-files:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Flag changes to files that guard access, the build or coding agents
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=$(git diff --name-only "$BASE"...HEAD -- \
+            .github .npmrc package.json package-lock.json next.config.ts proxy.ts \
+            lib/auth.ts lib/owner.ts lib/paths.ts lib/github.ts app/api \
+            .claude AGENTS.md CLAUDE.md)
+          if [ -z "$files" ]; then echo "No security-sensitive files changed."; exit 0; fi
+          {
+            echo "### Review these line by line before merging"
+            echo "They control sign-in, which files are served, the build, CI, or what coding agents do."
+            echo "$files" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$files" | while read -r f; do echo "::warning file=$f::Security-sensitive file changed: review it line by line"; done
