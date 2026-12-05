@@ -46,6 +46,8 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   (which allows any origin) and previews or zips from memory.
 - Unit tests in `tests/`, end-to-end tests in `e2e/` (made-up settings, no GitHub access).
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then `npm run e2e`. CI runs all five.
+- `.github/workflows/`: `ci.yml` (the five checks on every PR and push to `main`) and `uptime.yml` (checks
+  `/api/health` every 15 minutes once the `HEALTH_URL` repository secret is set; skipped without it).
 - Settings are environment variables, listed in `.env.example`.
 
 ## How we work
