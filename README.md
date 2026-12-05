@@ -1,0 +1,151 @@
+# Docs
+
+A private, phone-friendly portal for your own documents. You keep the files in a private GitHub repository;
+this app lets you sign in and **browse, search, preview and download** them in seconds, **zip a whole folder**,
+and **compress or convert** PDFs and photos on your device. Only your GitHub account can get in.
+
+You run your own copy: fork this repository, deploy it to Vercel's free plan, and point it at your documents
+repository. Setup takes about 15 minutes and needs no server or database.
+
+## How it works, and why it is safe
+- **Your documents stay in your private GitHub repository.** The app reads it with a read-only token limited to
+  that one repository. It never writes, uploads, deletes or shares anything.
+- **Only you can sign in.** Sign-in is with GitHub, and the app lets in exactly one numeric GitHub user ID. Every
+  other account is turned away, and every page and download checks again on the server.
+- **Files never pass through the app's server.** Your browser downloads each file straight from GitHub through a
+  short-lived link. Previews, folder zips and compress/convert all happen in your browser; nothing is sent to any
+  other service.
+- **Secrets stay hidden.** Hidden files (names starting with `.`) and names that look like credentials (containing
+  `secret`, `password`, `credential` or `recovery code`, or ending in `.pem`, `.key`, `.p12`, `.pfx`) are never
+  listed or served. You can hide more with `DENY_PATTERNS`.
+- **The settings live in Vercel, not in the code.** Your token, secrets and user ID are environment variables
+  that only your production deployment can read.
+
+## Set it up for yourself
+
+You need a GitHub account and a Vercel account (sign up at vercel.com with GitHub; the free Hobby plan is for
+personal, non-commercial use). In the steps below, **SITE** means your app's address, such as
+`https://your-docs.vercel.app`.
+
+### 1. Put your documents in a private GitHub repository
+1. Create a new repository at https://github.com/new, for example `my-documents`, and choose **Private**.
+2. Add your files. Folders become the app's folders. In the browser, drag files onto the repository page
+   ("Add file" → "Upload files", up to 25 MB each); with `git push`, up to 100 MB each.
+3. Keep this repository for documents only: never put the app's code in it, and never deploy from it.
+
+If you ever committed passwords or keys to it, change them; the app hides such files, but they are still in the
+repository's history.
+
+### 2. Copy the app
+Click **Fork** at the top of this page. Your fork holds only code, no documents, so it can stay public. A fork is
+the easiest way to get updates later (see "Keep your copy up to date").
+
+### 3. Create the Vercel project
+1. In Vercel: **Add New… → Project**, then **Import** your fork. Leave the detected settings (Next.js) as they are.
+2. Pick a project name; it becomes your address: `https://<project-name>.vercel.app`.
+3. Click **Deploy**. The site builds, but sign-in will not work until the next steps are done. That is expected.
+4. Note your production address (the **Visit** button, or **Settings → Domains**). That is SITE.
+
+### 4. Find your GitHub user ID
+Open `https://api.github.com/users/<your-username>` and copy the number after `"id"` (a number like `1234567`,
+not your username). Only this account will be able to sign in.
+
+### 5. Create a GitHub OAuth app, for sign-in
+1. Go to https://github.com/settings/applications/new (GitHub → Settings → Developer settings → OAuth Apps →
+   New OAuth App).
+2. Fill in:
+   - **Application name:** anything, for example `Docs`
+   - **Homepage URL:** SITE
+   - **Authorization callback URL:** SITE`/api/auth/callback/github`
+   - Leave **Enable Device Flow** unticked.
+3. Click **Register application**. Copy the **Client ID**, then click **Generate a new client secret** and copy it
+   (GitHub shows it only once).
+
+This app only confirms who you are; it gets no access to your repositories.
+
+### 6. Create a read-only token for your documents
+1. Go to https://github.com/settings/personal-access-tokens/new (GitHub → Settings → Developer settings →
+   Personal access tokens → Fine-grained tokens → Generate new token).
+2. Fill in:
+   - **Token name:** for example `docs-portal read`
+   - **Expiration:** up to a year. Put a reminder in your calendar: when it expires the app shows
+     "Could not reach GitHub" until you make a new one.
+   - **Repository access:** **Only select repositories** → your documents repository.
+   - **Permissions → Repository permissions → Contents: Read-only.** (Metadata: Read-only is added for you.)
+     Nothing else.
+3. Click **Generate token** and copy it.
+
+### 7. Add the settings to Vercel
+In your Vercel project: **Settings → Environment Variables**. Add each variable below with the environment set to
+**Production only**: untick Preview and Development. Mark the secret ones as **Sensitive**.
+
+| Name | Value |
+|---|---|
+| `GITHUB_ID` | the OAuth app's Client ID (step 5) |
+| `GITHUB_SECRET` | the OAuth app's client secret (step 5) |
+| `NEXTAUTH_SECRET` | a long random string: run `openssl rand -base64 32`, or let a password manager make 32+ characters |
+| `ALLOWED_GITHUB_ID` | your numeric GitHub user ID (step 4) |
+| `GITHUB_TOKEN` | the fine-grained token (step 6) |
+| `DOCS_REPO` | your documents repository as `owner/name`, for example `your-username/my-documents` |
+| `DENY_PATTERNS` | optional: more files to hide, as comma-separated patterns, for example `**/old/**,*.kdbx` |
+
+Leave `NEXTAUTH_URL` unset on Vercel; it is only for running the app on your own computer.
+
+Why Production only: Vercel builds a preview for every branch pushed to your fork, and previews must never hold
+your token. A preview without settings simply cannot sign in or list files.
+
+### 8. Redeploy and sign in
+1. Settings only take effect on a new deployment: **Deployments** → the latest production deployment → **⋯** →
+   **Redeploy**.
+2. Open SITE, tap **Sign in with GitHub** and authorize the app. Your folders appear.
+3. Check that it is locked: open SITE in a private window and sign in with a different GitHub account. You should
+   see "That GitHub account is not allowed here."
+4. On a phone, add it to your home screen (iPhone: Share → Add to Home Screen; Android: ⋮ → Add to Home screen).
+
+## Troubleshooting
+
+| What you see | Likely cause | Fix |
+|---|---|---|
+| GitHub says "The redirect_uri is not associated with this application" | The callback URL does not match the address you opened | Set it to exactly SITE`/api/auth/callback/github`, and sign in on that address (not a preview URL) |
+| "That GitHub account is not allowed here." with your own account | `ALLOWED_GITHUB_ID` holds your username, a wrong number, or was added after the last deploy | Use the number from step 4, then redeploy |
+| "Sign-in failed. Try again." | `GITHUB_ID`, `GITHUB_SECRET` or `NEXTAUTH_SECRET` is missing or wrong | Check them in Vercel, then redeploy |
+| "Could not reach GitHub" | The token expired, lacks access to the repository, or `DOCS_REPO` has a typo | Make a new token (step 6) or fix `DOCS_REPO`, then redeploy |
+| A file is missing from the list | It is hidden by the built-in rules or `DENY_PATTERNS` | Rename it, or change `DENY_PATTERNS` |
+| A preview deployment cannot sign in | Expected: settings are for Production only | Use your production address |
+
+## Custom domain (optional)
+In Vercel: **Settings → Domains → Add**. Then change the OAuth app's Homepage URL and callback URL to the new
+domain (an OAuth app has one callback URL) and sign in on that domain.
+
+## Keep your copy up to date
+On your fork's GitHub page, click **Sync fork → Update branch**. Vercel deploys the update by itself, and your
+settings stay in Vercel. Glance at the new commits first.
+
+## Operate it
+- **Uptime:** point a free uptime monitor (for example UptimeRobot or Better Stack) at SITE`/api/health` every
+  5 minutes, alerting you by email. It answers `200 ok` when the documents repository can be listed and `503`
+  otherwise, and says nothing else. The usual cause of a 503 is an expired `GITHUB_TOKEN`: make a new token,
+  update it in Vercel and redeploy.
+- **Logs:** Vercel → the project → Logs. The app's own log lines hold only status codes. Vercel's request log
+  also records each request's URL, and file paths are in the URL (`?path=`), so keep log drains and third-party
+  log integrations off.
+- **Sign everyone out:** rotate `NEXTAUTH_SECRET` in Vercel and redeploy; every session ends at once. If your
+  GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app.
+- **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**.
+
+## Develop
+1. `npm ci`
+2. Copy `.env.example` to `.env.local` and fill it in (never commit it). Sign-in on your computer needs a second
+   OAuth app with the callback URL `http://localhost:3000/api/auth/callback/github`.
+3. `npm run dev`, then open http://localhost:3000.
+
+Checks, all run by CI on every pull request: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`,
+`npm run e2e` (needs the build; uses made-up settings and no GitHub access).
+
+**Release:** CI green on the pull request → check the Vercel preview → merge, which deploys production → smoke
+check: sign in, open a folder, preview a PDF, download a file.
+
+See [docs/PLAN.md](docs/PLAN.md) for the design and [AGENTS.md](AGENTS.md) for the rules coding agents follow.
+
+## Licence
+[MIT](LICENSE): use, change and share it freely, with no warranty.

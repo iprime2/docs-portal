@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearSnapshotCache, getDownloadUrl, getSnapshot, GitHubError } from "@/lib/github";
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+const COMMIT = "a".repeat(40);
+const tree = {
+  truncated: false,
+  tree: [
+    { path: "papers", type: "tree", mode: "040000" },
+    { path: "papers/report.pdf", type: "blob", mode: "100644", size: 100 },
+    { path: "papers/run.sh", type: "blob", mode: "100755", size: 5 },
+    { path: "papers/link.pdf", type: "blob", mode: "120000", size: 7 },
+    { path: ".env", type: "blob", mode: "100644", size: 3 },
+    { path: "vendor", type: "commit", mode: "160000" },
+    { path: "private/notes.txt", type: "blob", mode: "100644", size: 1 },
+  ],
+};
+
+function respond(body: unknown, status = 200) {
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+}
+
+function githubStub() {
+  return vi.fn<Fetch>(async (url) => {
+    if (url.endsWith("/commits/HEAD")) return respond(COMMIT);
+    if (url.includes("/git/trees/")) return respond(tree);
+    throw new Error(`unexpected ${url}`);
+  });
+}
+
+beforeEach(() => {
+  vi.stubEnv("GITHUB_TOKEN", "test-token");
+  vi.stubEnv("DOCS_REPO", "owner/repo");
+  vi.stubEnv("DENY_PATTERNS", "private/**");
+  clearSnapshotCache();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("getSnapshot", () => {
+  it("lists regular files only, without denied paths, symlinks or submodules", async () => {
+    const fetch = githubStub();
+    vi.stubGlobal("fetch", fetch);
+    const snap = await getSnapshot();
+    expect(snap.commit).toBe(COMMIT);
+    expect(snap.files).toEqual([
+      { path: "papers/report.pdf", size: 100 },
+      { path: "papers/run.sh", size: 5 },
+    ]);
+    expect(fetch.mock.calls[1][0]).toBe(`https://api.github.com/repos/owner/repo/git/trees/${COMMIT}?recursive=1`);
+    const init = fetch.mock.calls[0][1]!;
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
+  });
+
+  it("caches for a minute, then reloads", async () => {
+    const fetch = githubStub();
+    vi.stubGlobal("fetch", fetch);
+    await getSnapshot(0);
+    await getSnapshot(59_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await getSnapshot(61_000);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("retries a 5xx once, then succeeds", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls++;
+        if (calls === 1) return respond("boom", 503);
+        return url.endsWith("/commits/HEAD") ? respond(COMMIT) : respond(tree);
+      }),
+    );
+    await expect(getSnapshot()).resolves.toMatchObject({ commit: COMMIT });
+    expect(calls).toBe(3);
+  });
+
+  it("does not retry a 4xx, and does not cache the failure", async () => {
+    const fail = vi.fn(async () => respond("nope", 401));
+    vi.stubGlobal("fetch", fail);
+    await expect(getSnapshot()).rejects.toEqual(new GitHubError(401));
+    expect(fail).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("fetch", githubStub());
+    await expect(getSnapshot()).resolves.toMatchObject({ commit: COMMIT });
+  });
+
+  it("gives up after one retry on network errors", async () => {
+    const fail = vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    });
+    vi.stubGlobal("fetch", fail);
+    await expect(getSnapshot()).rejects.toEqual(new GitHubError(504));
+    expect(fail).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails closed without configuration", async () => {
+    vi.stubEnv("GITHUB_TOKEN", "");
+    await expect(getSnapshot()).rejects.toBeInstanceOf(GitHubError);
+  });
+});
+
+describe("getDownloadUrl", () => {
+  it("encodes each path segment, pins the commit and returns GitHub's link", async () => {
+    const link = "https://raw.githubusercontent.com/owner/repo/abc/a%20b/c.pdf?token=XYZ";
+    const fetch = vi.fn<Fetch>(async () => respond({ type: "file", download_url: link }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(getDownloadUrl("a b/c#1?.pdf", COMMIT)).resolves.toBe(link);
+    expect(fetch.mock.calls[0][0]).toBe(
+      `https://api.github.com/repos/owner/repo/contents/a%20b/c%231%3F.pdf?ref=${COMMIT}`,
+    );
+  });
+
+  it.each([
+    { type: "file", download_url: "https://evil.example/x" },
+    { type: "file", download_url: "http://raw.githubusercontent.com/x" },
+    { type: "symlink", download_url: "https://raw.githubusercontent.com/x" },
+    { type: "file", download_url: null },
+  ])("refuses %j", async (body) => {
+    vi.stubGlobal("fetch", vi.fn(async () => respond(body)));
+    await expect(getDownloadUrl("a.pdf", COMMIT)).rejects.toEqual(new GitHubError(502));
+  });
+});

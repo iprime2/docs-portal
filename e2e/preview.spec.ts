@@ -1,0 +1,96 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signInAs } from "./session";
+
+// The browser's request to the download route is answered here with made-up files: no GitHub access.
+async function serveFile(page: Page, body: Buffer | string, status = 200) {
+  await page.route("**/api/download?*", (route) => route.fulfill({ status, body }));
+}
+
+const PNG_1PX = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+const PDF_MIN = "%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+
+test.beforeEach(async ({ context }) => {
+  await signInAs(context, "1001");
+});
+
+test("shows an image", async ({ page }) => {
+  await serveFile(page, PNG_1PX);
+  await page.goto("/preview?path=papers%2Fscan.png");
+  await expect(page.getByRole("heading", { name: "scan.png" })).toBeVisible();
+  await expect(page.locator("img")).toHaveAttribute("src", /^blob:/);
+  expect(await page.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+});
+
+test("shows a PDF in a frame", async ({ page }) => {
+  await serveFile(page, PDF_MIN);
+  await page.goto("/preview?path=papers%2Fform.pdf");
+  await expect(page.locator("iframe[title='PDF preview']")).toHaveAttribute("src", /^blob:/);
+  await expect(page.getByRole("link", { name: "Open full screen" })).toBeVisible();
+});
+
+test("shows text as text, never as markup", async ({ page }) => {
+  await serveFile(page, "<script>window.pwned = 1</script>plain notes");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await expect(page.getByText("plain notes")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined();
+});
+
+test("explains a missing file", async ({ page }) => {
+  await serveFile(page, "Not found", 404);
+  await page.goto("/preview?path=papers%2Fgone.pdf");
+  await expect(page.getByText("no longer in the repository")).toBeVisible();
+});
+
+test("offers download only for other types", async ({ page }) => {
+  await page.goto("/preview?path=papers%2Fsheet.xlsx");
+  await expect(page.getByText("has no preview")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute(
+    "href",
+    "/api/download?path=papers%2Fsheet.xlsx",
+  );
+});
+
+test("rejects a malformed path", async ({ page }) => {
+  // The page streams, so the status is already 200 when the path is checked: the not-found page shows instead.
+  await page.goto("/preview?path=..%2Fx.pdf");
+  await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+  await expect(page.locator("iframe, img")).toHaveCount(0);
+});
+
+test("fits a phone screen", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  await signInAs(context, "1001");
+  const page = await context.newPage();
+  await serveFile(page, PNG_1PX);
+  await page.goto("/preview?path=papers%2Fa%20very%20long%20file%20name%20that%20goes%20on%20and%20on.png");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await context.close();
+});
+
+test("a visitor cannot open a preview", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/preview?path=papers%2Fscan.png");
+  await expect(page).toHaveURL(/\/signin\?/);
+  await context.close();
+});
+
+test("downloads through the page, keeping GitHub's link out of the address bar", async ({ page }) => {
+  await serveFile(page, "plain notes");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download" }).click()]);
+  expect(download.suggestedFilename()).toBe("notes.txt");
+  expect(page.url()).toContain("/preview?path=papers%2Fnotes.txt");
+});
+
+test("sends a strict content security policy", async ({ page }) => {
+  const res = await page.goto("/preview?path=papers%2Fnotes.txt");
+  const csp = res?.headers()["content-security-policy"] ?? "";
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("connect-src 'self' https://raw.githubusercontent.com;");
+  expect(csp).not.toContain("unsafe-eval");
+});

@@ -1,0 +1,81 @@
+# docs-portal: rules for coding agents
+
+## The product
+A private web app, for its owner only, to browse, search, preview, download, compress and convert the files of a
+private GitHub repository of documents (named by `DOCS_REPO`; "the documents repository" below). Open source:
+each owner deploys their own copy (README, "Set it up for yourself"). The plan is in [docs/PLAN.md](docs/PLAN.md).
+
+- **Stack:** Next.js (App Router) + TypeScript + Tailwind; Auth.js with GitHub sign-in, allowlisted by the
+  owner's numeric GitHub user ID (next-auth v4, JWT sessions, no database); plain `fetch` to the GitHub REST API
+  with a read-only token scoped to the documents repository's contents; Vercel; Vitest for unit tests, Playwright for end-to-end
+  tests. The backend is the Next.js route handlers and server components: no separate server.
+- **Stage:** greenfield. Good means the owner finds and downloads any document from a phone in about 10 s,
+  and nobody else gets in.
+- **Targets:** security first; pages in under 2 s; downloads up to about 30 MB; about 99% availability;
+  no backups (the documents repository is the source of truth). The app is read-only over it.
+
+## Never write into any file here
+Code, tests, fixtures, docs, skills, commit messages and PR text included:
+
+- real file names, folder names or contents from any documents repository (they reveal identity, bank and tax details);
+  tests use made-up fixture files;
+- the owner's GitHub user ID, or any token, secret or credential. Those live only in Vercel environment
+  variables and a local `.env.local`, which is never committed.
+
+## Layout and commands
+- `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`), `github.ts`
+  (tree snapshot, download link), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search).
+- `proxy.ts` is the first gate; every page and route handler checks the session again. `app/signin/` is the only
+  public page (sign-in and next-auth's error page); `app/icon.svg` and `app/apple-icon.png` are public too. The
+  sign-in page says nothing about whose library it is or what is in it, and loads nothing from other sites (e2e).
+- UI: shadcn/ui ("new-york", neutral), its source owned in `components/ui/` (only what is used; changed from
+  upstream: 44 px button sizes and no `asChild`, so no Radix). Style a link as a button with `buttonVariants()`.
+  `cn()` is in `lib/utils.ts`; `components.json` lets `npx shadcn add` work. Theme tokens (shadcn's names plus
+  `brand`) in `app/globals.css`; dark mode follows the device. Icons from `lucide-react` (GitHub's mark is inline);
+  Geist Sans from the `geist` package. Shared pieces: `app/app-bar.tsx`, `app/file-badge.tsx` (type icons; the
+  groups are in `lib/filetypes.ts`), `app/logo.tsx` (same drawing as `app/icon.svg`).
+- `app/browse/page.tsx` (home, folders, search by words and by `?type=` from `FILTERS`), `app/browse/zip-button.tsx` (folder zip, in the browser),
+  `app/preview/` (PDF, image and text preview, in the browser), `app/api/download/route.ts` (redirect to
+  GitHub's link), `app/api/health/route.ts` (uptime check, no session). `app/download-link.tsx` downloads
+  through `fetch` and `lib/save.ts`, so GitHub's link never reaches the address bar or history.
+  `lib/links.ts`, `lib/filetypes.ts`, `lib/zip.ts` and `lib/save.ts` are safe for client code.
+- `app/tools/` (compress and convert, in the browser): `engine.ts` (canvas, pdf.js, loaded only there),
+  `lib/convert.ts` (sizes, quality search, names) and `lib/pdf-writer.ts` (writes JPEG-page PDFs; no PDF
+  library). Results are saved on the device; nothing is written to the documents repository.
+- File bytes never pass through the app: the browser follows the download route's redirect to GitHub
+  (which allows any origin) and previews or zips from memory.
+- Unit tests in `tests/`, end-to-end tests in `e2e/` (made-up settings, no GitHub access).
+- `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then `npm run e2e`. CI runs all five.
+- Settings are environment variables, listed in `.env.example`.
+
+## How we work
+- Feature branch, pull request into `main`; CI runs lint, type checks and tests on every PR; Vercel builds a
+  preview per PR; merging to `main` deploys production.
+- Prefer the smallest working change and few dependencies (the `ponytail` skill). Over-engineering is the
+  failure mode to avoid here.
+- Security rules for this project are in `.claude/skills/security-and-hardening/SKILL.md`, under
+  "This project: docs-portal".
+
+## Toolkit
+The Claude Code toolkit in `.claude/` comes from `iprime2/vibe-setup` (project scope, packs
+`roles,memory,security,product`), with four skills tailored for this project. In a new cloud session, run
+`bash <vibe-setup clone>/session-start.sh` from the repo root. Do not re-run `bootstrap.sh` here without
+saving or re-applying that tailoring: it would overwrite the four tailored skills, and it stops and says so.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+import { signInAs } from "./session";
+
+test("a visitor is sent to sign in", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/signin\?callbackUrl=%2Fbrowse/);
+  await expect(page.getByRole("button", { name: /sign in with github/i })).toBeVisible();
+});
+
+test("a visitor cannot download", async ({ request }) => {
+  const res = await request.get("/api/download?path=papers/a.pdf", { maxRedirects: 0 });
+  expect(res.status()).toBe(401);
+});
+
+test("a forged session cookie is refused", async ({ context, page }) => {
+  await context.addCookies([{ name: "next-auth.session-token", value: "forged", url: "http://localhost:3100" }]);
+  await page.goto("/browse");
+  await expect(page).toHaveURL(/\/signin\?/);
+});
+
+test("another GitHub account is refused", async ({ context, page }) => {
+  await signInAs(context, "2002");
+  await page.goto("/browse");
+  await expect(page).toHaveURL(/\/signin\?/);
+  const res = await context.request.get("/api/download?path=papers/a.pdf", { maxRedirects: 0 });
+  expect(res.status()).toBe(401);
+});
+
+test("the owner gets in, and sees an error when GitHub is not configured", async ({ context, page }) => {
+  await signInAs(context, "1001");
+  const res = await page.goto("/browse");
+  expect(res?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(res?.headers()["x-frame-options"]).toBe("DENY");
+  await expect(page.getByText("Could not reach GitHub")).toBeVisible();
+  // no counts or folders that would look like the documents were deleted
+  await expect(page.getByRole("heading", { name: "Your documents" })).toHaveCount(0);
+  await expect(page.getByText(/\d+ files?\b/)).toHaveCount(0);
+  const dl = await context.request.get("/api/download?path=papers/a.pdf", { maxRedirects: 0 });
+  expect(dl.status()).toBe(502);
+});
+
+test("the sign-in exemption covers the auth routes only", async ({ request }) => {
+  const res = await request.get("/api/authors", { maxRedirects: 0 });
+  expect(res.status()).toBe(401);
+});
+
+test("the sign-in page says when another account was refused", async ({ page }) => {
+  await page.goto("/signin?error=AccessDenied");
+  await expect(page.getByText("That GitHub account is not allowed here.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /sign in with github/i })).toBeVisible();
+});
+
+test("the sign-in page and the app icons load without a session", async ({ request }) => {
+  for (const path of ["/signin", "/icon.svg", "/apple-icon.png"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(200);
+  }
+});
+
+test("the public sign-in page names nothing private and calls no other site", async ({ page, baseURL }) => {
+  const origins = new Set<string>();
+  page.on("request", (req) => origins.add(new URL(req.url()).origin));
+  await page.setViewportSize({ width: 1280, height: 800 }); // the wide layout shows the most text
+  await page.goto("/signin");
+  await expect(page.getByRole("button", { name: /sign in with github/i })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect([...origins]).toEqual([new URL(baseURL!).origin]);
+  // the e2e fixture names and the repository's name, anywhere in the HTML (hidden text and inline data included)
+  const html = (await page.content()).toLowerCase();
+  for (const name of ["papers/", "a.pdf", "scan.png"]) expect(html, name).not.toContain(name);
+});

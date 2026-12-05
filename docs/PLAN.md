@@ -1,0 +1,60 @@
+# Plan
+
+## What it is
+A private web page where the owner signs in, browses the folders of their private documents repository (`DOCS_REPO`),
+searches, previews and downloads files, without going through github.com. GitHub's own site can already
+download single files, so the portal earns its place with: quick phone-friendly access, search across every
+file, PDF and image previews, a folder as one zip, and later compress and convert tools.
+
+## Constraints
+- **The documents are sensitive** (identity papers, bank and tax records, for example). The portal is private and lets in one GitHub account.
+- **The app never lives in the documents repository.** Deploying from that repository would copy every document
+  into the hosting provider's build. This repository reads the documents repository through the GitHub API,
+  read-only.
+- **Credential files are never served.** A deny-list keeps them out of every listing and download: built-in
+  patterns (hidden files, credential-like names) plus `DENY_PATTERNS`, an environment variable, so patterns
+  that hint at real file names stay out of this repository. Symlinks and submodules are never listed. Rotating any credential ever committed to the documents repository is the owner's job, outside this app.
+- **Large files.** Documents of 30 MB or more are expected, far more than the 4.5 MB a Vercel function can
+  return. Milestone 0 settled it: downloads redirect to GitHub's short-lived download link, so
+  the bytes never pass through the app (see "Spike result").
+- **Compress and convert** run in this app (a server function or the browser), never through a third-party
+  service, because that would send the documents out.
+
+## Design
+- **Sign-in:** Auth.js with the GitHub provider, identity only. The session is allowed only if the numeric
+  GitHub user ID matches `ALLOWED_GITHUB_ID` (an environment variable). Checked server-side on every page and
+  route handler.
+- **Repository access:** a fine-grained token, read-only, `Contents` on the documents repository only, in `GITHUB_TOKEN`.
+  Server code only; never sent to the browser.
+- **Listing and search:** one Git Trees API call (recursive) per commit SHA, cached briefly on the server;
+  search filters that list by name.
+- **Download:** the requested path must be in that tree and not on the deny-list; the app asks the Contents
+  API for the file at the listed commit and answers `302` to its `download_url` on
+  `raw.githubusercontent.com`, with `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`.
+  The link carries a short-lived token: it is never logged.
+- **Privacy:** `noindex`, security headers, no file paths or names in logs.
+
+## Spike result (milestone 0, 2026-12-04)
+- The Contents API gives files over 1 MB no inline content, only a `download_url` with a short-lived token.
+- Fetching that link for a 32 MB file needed no other credential and took about 1 s.
+- So the app redirects instead of streaming: no function size or time limit applies, and Vercel's free plan is
+  enough.
+- GitHub's link answers `Access-Control-Allow-Origin: *`, so the browser can also fetch it through the
+  redirect. Milestone 2 uses that for preview and zip, so they need no server bytes either.
+
+## Milestones
+| # | Scope |
+|---|---|
+| 0 | Spike: download the largest file through a Vercel function (or confirm the redirect fallback); the toolkit (done: redirect) |
+| 1 | Sign-in with the allowlist, folder browsing, filename search, single-file download, the deny-list (built) |
+| 2 | Inline PDF and image preview, phone layout, zip download of a folder (built: in the browser, zip up to 150 MB) |
+| 3 | Compress and convert PDFs and images, in-app (built: in the browser; images to JPG/PNG/WebP and PDF, PDF compress and PDF to JPG, optional size limit) |
+| 4 | Security review (`security-audit`, scoped), failure-path tests, launch on Vercel (built: review fixes, CSP, health check, failure-path tests; launched) |
+| 5 | UI on shadcn/ui, landing page and home screen; a self-hosting guide so anyone can run their own copy (built) |
+
+Out of scope for now: sharing links with other people, uploads into the documents repository, an audit log. Each would be
+an "ask first" change (see `security-and-hardening`).
+
+## Next step
+Add the uptime monitor on `/api/health` (README, "Operate it"). To let others self-host: make this repository
+public (it is MIT-licensed); each owner then follows the README's "Set it up for yourself".

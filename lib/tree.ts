@@ -1,0 +1,74 @@
+import { fileGroup, type FileGroup } from "./filetypes";
+
+export type RepoFile = { path: string; size: number };
+export type Listing = { folders: string[]; files: RepoFile[] };
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** The direct subfolders and files of `folder` ("" is the root). */
+export function listFolder(files: RepoFile[], folder: string): Listing {
+  const prefix = folder ? `${folder}/` : "";
+  const folders = new Set<string>();
+  const direct: RepoFile[] = [];
+  for (const file of files) {
+    if (!file.path.startsWith(prefix)) continue;
+    const rest = file.path.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    if (slash === -1) direct.push(file);
+    else folders.add(rest.slice(0, slash));
+  }
+  return {
+    folders: [...folders].sort(collator.compare),
+    files: direct.sort((a, b) => collator.compare(baseName(a.path), baseName(b.path))),
+  };
+}
+
+export function folderExists(files: RepoFile[], folder: string): boolean {
+  return folder === "" || files.some((f) => f.path.startsWith(`${folder}/`));
+}
+
+/** Files whose path contains every word of the query, ignoring case, and of the given type if one is given. */
+export function searchFiles(files: RepoFile[], query: string, limit = 100, group: FileGroup | null = null): RepoFile[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0 && !group) return [];
+  return files
+    .filter((f) => {
+      if (group && fileGroup(f.path) !== group) return false;
+      const path = f.path.toLowerCase();
+      return words.every((w) => path.includes(w));
+    })
+    .slice(0, limit);
+}
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** How many folders there are at any depth. */
+export function countFolders(files: RepoFile[]): number {
+  const folders = new Set<string>();
+  for (const f of files) {
+    for (let i = f.path.indexOf("/"); i !== -1; i = f.path.indexOf("/", i + 1)) folders.add(f.path.slice(0, i));
+  }
+  return folders.size;
+}
+
+/** File count and total size of each direct subfolder of `folder`, counting files at any depth below it. */
+export function subfolderStats(files: RepoFile[], folder: string): Map<string, { count: number; size: number }> {
+  const prefix = folder ? `${folder}/` : "";
+  const stats = new Map<string, { count: number; size: number }>();
+  for (const f of files) {
+    if (!f.path.startsWith(prefix)) continue;
+    const rest = f.path.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    if (slash === -1) continue;
+    const name = rest.slice(0, slash);
+    const s = stats.get(name) ?? { count: 0, size: 0 };
+    stats.set(name, { count: s.count + 1, size: s.size + f.size });
+  }
+  return stats;
+}

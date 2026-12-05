@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats } from "@/lib/tree";
+
+const files = [
+  { path: "readme.txt", size: 10 },
+  { path: "alpha/file 10.pdf", size: 1 },
+  { path: "alpha/file 2.pdf", size: 1 },
+  { path: "alpha/beta/deep.png", size: 1 },
+  { path: "Gamma/photo.jpg", size: 1 },
+  { path: "alphabet.txt", size: 1 },
+];
+
+describe("listFolder", () => {
+  it("lists the root", () => {
+    const l = listFolder(files, "");
+    expect(l.folders).toEqual(["alpha", "Gamma"]);
+    expect(l.files.map((f) => f.path)).toEqual(["alphabet.txt", "readme.txt"]);
+  });
+
+  it("lists a subfolder in natural order", () => {
+    const l = listFolder(files, "alpha");
+    expect(l.folders).toEqual(["beta"]);
+    expect(l.files.map((f) => f.path)).toEqual(["alpha/file 2.pdf", "alpha/file 10.pdf"]);
+  });
+
+  it("does not treat a name prefix as a folder", () => {
+    expect(listFolder(files, "alph")).toEqual({ folders: [], files: [] });
+    expect(folderExists(files, "alph")).toBe(false);
+    expect(folderExists(files, "alpha/beta")).toBe(true);
+    expect(folderExists(files, "")).toBe(true);
+  });
+});
+
+describe("searchFiles", () => {
+  it("matches every word in the path, ignoring case", () => {
+    expect(searchFiles(files, "ALPHA pdf").map((f) => f.path)).toEqual(["alpha/file 10.pdf", "alpha/file 2.pdf"]);
+    expect(searchFiles(files, "gamma").map((f) => f.path)).toEqual(["Gamma/photo.jpg"]);
+  });
+
+  it("returns nothing for a blank query and caps results", () => {
+    expect(searchFiles(files, "   ")).toEqual([]);
+    expect(searchFiles(files, "a", 2)).toHaveLength(2);
+  });
+
+  it("filters by type, with or without words", () => {
+    expect(searchFiles(files, "", 100, "image").map((f) => f.path)).toEqual(["alpha/beta/deep.png", "Gamma/photo.jpg"]);
+    expect(searchFiles(files, "file 2", 100, "pdf").map((f) => f.path)).toEqual(["alpha/file 2.pdf"]);
+    expect(searchFiles(files, "alpha", 100, "image").map((f) => f.path)).toEqual(["alpha/beta/deep.png"]);
+    expect(searchFiles(files, "gamma", 100, "pdf")).toEqual([]);
+  });
+});
+
+describe("formatSize", () => {
+  it("formats bytes, KB and MB", () => {
+    expect(formatSize(512)).toBe("512 B");
+    expect(formatSize(2048)).toBe("2 KB");
+    expect(formatSize(32 * 1024 * 1024)).toBe("32.0 MB");
+  });
+});
+
+describe("countFolders and subfolderStats", () => {
+  it("counts folders at every depth", () => {
+    expect(countFolders(files)).toBe(3); // alpha, alpha/beta, Gamma
+    expect(countFolders([{ path: "top.txt", size: 1 }])).toBe(0);
+  });
+
+  it("sums files below each direct subfolder", () => {
+    const sized = [
+      { path: "a/x.pdf", size: 10 },
+      { path: "a/b/y.pdf", size: 5 },
+      { path: "c/z.png", size: 7 },
+      { path: "root.txt", size: 100 },
+      { path: "ab/w.txt", size: 1 },
+    ];
+    expect(Object.fromEntries(subfolderStats(sized, ""))).toEqual({ a: { count: 2, size: 15 }, c: { count: 1, size: 7 }, ab: { count: 1, size: 1 } });
+    expect(Object.fromEntries(subfolderStats(sized, "a"))).toEqual({ b: { count: 1, size: 5 } });
+    expect(subfolderStats(sized, "c").size).toBe(0);
+  });
+});
