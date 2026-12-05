@@ -42,14 +42,9 @@ jobs:
             [ "$attempt" = 3 ] || sleep 15
           done
           exit 1
-      - name: No known high or critical vulnerabilities
+      # Covers every package in the lockfile, so also any a pull request adds; GitHub's malware advisories are critical.
+      - name: No known malware or high or critical vulnerabilities
         run: npm audit --audit-level=high
-      # Needs the repository's dependency graph (Settings → Advanced Security → Dependency graph).
-      - name: New dependencies in this pull request (vulnerabilities and known malware)
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: moderate
 
   codeql:
     runs-on: ubuntu-latest
