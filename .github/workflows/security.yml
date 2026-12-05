@@ -33,7 +33,15 @@ jobs:
         run: grep -qx 'ignore-scripts=true' .npmrc
       - run: npm ci
       - name: Registry signatures and provenance
-        run: npm audit signatures
+        # Up to 3 tries: the check downloads npm's public keys, and a stale download has failed it once (a key
+        # missing that the registry does list). A bad signature fails every try, so retrying hides nothing.
+        run: |
+          for attempt in 1 2 3; do
+            npm audit signatures && exit 0
+            echo "Attempt $attempt failed"
+            [ "$attempt" = 3 ] || sleep 15
+          done
+          exit 1
       - name: No known high or critical vulnerabilities
         run: npm audit --audit-level=high
       # Needs the repository's dependency graph (Settings → Advanced Security → Dependency graph).
