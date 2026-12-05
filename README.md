@@ -146,8 +146,9 @@ line. Dependency install scripts are off (`.npmrc`). [SECURITY.md](SECURITY.md) 
 vulnerability.
 
 On your own copy, switch on GitHub's free protections once:
-1. **Settings → Advanced Security:** turn on **Private vulnerability reporting**, **Dependabot alerts**, **Dependabot
-   security updates**, **Secret Protection** and **Push protection**. Leave CodeQL's default setup off: the workflow
+1. **Settings → Advanced Security:** turn on **Dependency graph** (the `dependencies` check needs it), **Private
+   vulnerability reporting**, **Dependabot alerts**, **Dependabot security updates**, **Secret Protection** and
+   **Push protection**. Leave CodeQL's default setup off: the workflow
    already runs it.
 2. **Settings → Rules → Rulesets → New branch ruleset:** name `main`, status **Active**, target the default branch;
    tick **Restrict deletions**, **Block force pushes**, **Require a pull request before merging** (0 approvals, since

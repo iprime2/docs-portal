@@ -36,6 +36,7 @@ jobs:
         run: npm audit signatures
       - name: No known high or critical vulnerabilities
         run: npm audit --audit-level=high
+      # Needs the repository's dependency graph (Settings → Advanced Security → Dependency graph).
       - name: New dependencies in this pull request (vulnerabilities and known malware)
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
