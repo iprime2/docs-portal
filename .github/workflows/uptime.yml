@@ -1,0 +1,30 @@
+name: Uptime
+
+# Checks the live site's /api/health every 15 minutes and fails when it is down, so GitHub emails you.
+# Turn it on with the repository secret HEALTH_URL = <your site>/api/health; without it the check is skipped.
+# A secret, not a variable, so the site's address stays out of this public repository's logs.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *" # off the hour, when GitHub's scheduler is least delayed
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      HEALTH_URL: ${{ secrets.HEALTH_URL }}
+    steps:
+      - name: Check the site
+        if: env.HEALTH_URL != ''
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$HEALTH_URL" || true)
+            if [ "$code" = 200 ]; then echo "Up (HTTP 200)"; exit 0; fi
+            echo "Attempt $attempt: HTTP ${code:-000}"
+            [ "$attempt" = 3 ] || sleep 20
+          done
+          echo "::error::Health check failed 3 times (last HTTP ${code:-000}). 503: the usual cause is an expired GITHUB_TOKEN. 401: Vercel's Deployment Protection is blocking; use your production address. See README, Operate it."
+          exit 1

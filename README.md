@@ -122,10 +122,16 @@ On your fork's GitHub page, click **Sync fork → Update branch**. Vercel deploy
 settings stay in Vercel. Glance at the new commits first.
 
 ## Operate it
-- **Uptime:** point a free uptime monitor (for example UptimeRobot or Better Stack) at SITE`/api/health` every
-  5 minutes, alerting you by email. It answers `200 ok` when the documents repository can be listed and `503`
-  otherwise, and says nothing else. The usual cause of a 503 is an expired `GITHUB_TOKEN`: make a new token,
-  update it in Vercel and redeploy.
+- **Uptime:** the `Uptime` workflow (`.github/workflows/uptime.yml`) checks SITE`/api/health` every 15 minutes
+  and fails when the site is down, so GitHub emails you (GitHub → Settings → Notifications → Actions). To turn it
+  on, in your repository: **Settings → Secrets and variables → Actions → New repository secret**, name
+  `HEALTH_URL`, value SITE`/api/health`. Then **Actions → Uptime → Run workflow** once to see it pass. In a fork,
+  first enable workflows in the **Actions** tab.
+  `/api/health` answers `200 ok` when the documents repository can be listed and `503` otherwise, and says
+  nothing else. The usual cause of a 503 is an expired `GITHUB_TOKEN`: make a new token, update it in Vercel and
+  redeploy. GitHub may run the check late at busy times, and pauses it after 60 days without a commit (it emails
+  you first; turn it back on under **Actions → Uptime**). For checks every minute, also point a free monitor such
+  as UptimeRobot at the same address.
 - **Logs:** Vercel → the project → Logs. The app's own log lines hold only status codes. Vercel's request log
   also records each request's URL, and file paths are in the URL (`?path=`), so keep log drains and third-party
   log integrations off.

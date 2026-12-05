@@ -56,5 +56,5 @@ Out of scope for now: sharing links with other people, uploads into the document
 an "ask first" change (see `security-and-hardening`).
 
 ## Next step
-Add the uptime monitor on `/api/health` (README, "Operate it"). To let others self-host: make this repository
-public (it is MIT-licensed); each owner then follows the README's "Set it up for yourself".
+Nothing planned. The uptime check is built (`.github/workflows/uptime.yml`; README, "Operate it") and each owner
+turns it on with the `HEALTH_URL` secret. Ideas such as sharing links stay "ask first" changes (see above).
