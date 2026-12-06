@@ -51,6 +51,7 @@ file, PDF and image previews, a folder as one zip, and later compress and conver
 | 3 | Compress and convert PDFs and images, in-app (built: in the browser; images to JPG/PNG/WebP and PDF, PDF compress and PDF to JPG, optional size limit) |
 | 4 | Security review (`security-audit`, scoped), failure-path tests, launch on Vercel (built: review fixes, CSP, health check, failure-path tests; launched) |
 | 5 | UI on shadcn/ui, landing page and home screen; a self-hosting guide so anyone can run their own copy (built) |
+| 6 | Open source; uptime check; security checks on every pull request (built: `uptime.yml`, `security.yml`, SECURITY.md) |
 
 Out of scope for now: sharing links with other people, uploads into the documents repository, an audit log. Each would be
 an "ask first" change (see `security-and-hardening`).

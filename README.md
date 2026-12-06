@@ -139,6 +139,24 @@ settings stay in Vercel. Glance at the new commits first.
   GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app.
 - **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**.
 
+## Security checks
+Every pull request runs the `Security` workflow next to CI: dependency checks (registry, hashes, signatures, known
+vulnerabilities and malware), CodeQL code scanning, and a list of changed security-sensitive files to review line by
+line. Dependency install scripts are off (`.npmrc`). [SECURITY.md](SECURITY.md) has the details and how to report a
+vulnerability.
+
+On your own copy, switch on GitHub's free protections once:
+1. **Settings → Advanced Security:** turn on **Dependency graph** (Dependabot needs it), **Private
+   vulnerability reporting**, **Dependabot alerts**, **Dependabot security updates**, **Secret Protection** and
+   **Push protection**. Leave CodeQL's default setup off: the workflow
+   already runs it.
+2. **Settings → Rules → Rulesets → New branch ruleset:** name `main`, status **Active**, target the default branch;
+   tick **Restrict deletions**, **Block force pushes**, **Require a pull request before merging** (0 approvals, since
+   you can't approve your own) and **Require status checks to pass** with `check`, `dependencies` and `codeql`.
+3. **Settings → Actions → General:** under **Fork pull request workflows**, choose **Require approval for all external
+   contributors**; under **Actions permissions**, allow only actions created by GitHub, and tick **Require actions to
+   be pinned to a full-length commit SHA**.
+
 ## Develop
 1. `npm ci`
 2. Copy `.env.example` to `.env.local` and fill it in (never commit it). Sign-in on your computer needs a second

@@ -46,8 +46,11 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   (which allows any origin) and previews or zips from memory.
 - Unit tests in `tests/`, end-to-end tests in `e2e/` (made-up settings, no GitHub access).
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then `npm run e2e`. CI runs all five.
-- `.github/workflows/`: `ci.yml` (the five checks on every PR and push to `main`) and `uptime.yml` (checks
-  `/api/health` every 15 minutes once the `HEALTH_URL` repository secret is set; skipped without it).
+- `.github/workflows/`: `ci.yml` (the five checks on every PR and push to `main`), `security.yml` (dependency
+  checks, CodeQL, and a list of changed security-sensitive files; also weekly) and `uptime.yml` (checks
+  `/api/health` every 15 minutes once the `HEALTH_URL` repository secret is set). Pin every action to a full commit
+  SHA with its version in a comment; `.github/dependabot.yml` keeps them and npm packages current.
+- `.npmrc` turns dependency install scripts off; a dependency that needs one is an "ask first" change.
 - Settings are environment variables, listed in `.env.example`.
 
 ## How we work
