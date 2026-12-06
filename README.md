@@ -83,13 +83,14 @@ In your Vercel project: **Settings → Environment Variables**. Add each variabl
 |---|---|
 | `GITHUB_ID` | the OAuth app's Client ID (step 5) |
 | `GITHUB_SECRET` | the OAuth app's client secret (step 5) |
-| `NEXTAUTH_SECRET` | a long random string: run `openssl rand -base64 32`, or let a password manager make 32+ characters |
+| `AUTH_SECRET` | a long random string: run `openssl rand -base64 32`, or let a password manager make 32+ characters |
 | `ALLOWED_GITHUB_ID` | your numeric GitHub user ID (step 4) |
 | `GITHUB_TOKEN` | the fine-grained token (step 6) |
 | `DOCS_REPO` | your documents repository as `owner/name`, for example `your-username/my-documents` |
 | `DENY_PATTERNS` | optional: more files to hide, as comma-separated patterns, for example `**/old/**,*.kdbx` |
 
-Leave `NEXTAUTH_URL` unset on Vercel; it is only for running the app on your own computer.
+Leave `AUTH_URL` unset on Vercel; it is only for running the app on your own computer. A deployment set up
+before the move to Auth.js v5 may still use `NEXTAUTH_SECRET`; it keeps working.
 
 Why Production only: Vercel builds a preview for every branch pushed to your fork, and previews must never hold
 your token. A preview without settings simply cannot sign in or list files.
@@ -108,7 +109,7 @@ your token. A preview without settings simply cannot sign in or list files.
 |---|---|---|
 | GitHub says "The redirect_uri is not associated with this application" | The callback URL does not match the address you opened | Set it to exactly SITE`/api/auth/callback/github`, and sign in on that address (not a preview URL) |
 | "That GitHub account is not allowed here." with your own account | `ALLOWED_GITHUB_ID` holds your username, a wrong number, or was added after the last deploy | Use the number from step 4, then redeploy |
-| "Sign-in failed. Try again." | `GITHUB_ID`, `GITHUB_SECRET` or `NEXTAUTH_SECRET` is missing or wrong | Check them in Vercel, then redeploy |
+| "Sign-in failed. Try again." | `GITHUB_ID`, `GITHUB_SECRET` or `AUTH_SECRET` is missing or wrong | Check them in Vercel, then redeploy |
 | "Could not reach GitHub" | The token expired, lacks access to the repository, or `DOCS_REPO` has a typo | Make a new token (step 6) or fix `DOCS_REPO`, then redeploy |
 | A file is missing from the list | It is hidden by the built-in rules or `DENY_PATTERNS` | Rename it, or change `DENY_PATTERNS` |
 | A preview deployment cannot sign in | Expected: settings are for Production only | Use your production address |
@@ -135,7 +136,7 @@ settings stay in Vercel. Glance at the new commits first.
 - **Logs:** Vercel → the project → Logs. The app's own log lines hold only status codes. Vercel's request log
   also records each request's URL, and file paths are in the URL (`?path=`), so keep log drains and third-party
   log integrations off.
-- **Sign everyone out:** rotate `NEXTAUTH_SECRET` in Vercel and redeploy; every session ends at once. If your
+- **Sign everyone out:** rotate `AUTH_SECRET` (or `NEXTAUTH_SECRET`, if that is the one set) in Vercel and redeploy; every session ends at once. If your
   GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app.
 - **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**.
 

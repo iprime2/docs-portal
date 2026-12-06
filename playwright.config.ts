@@ -12,8 +12,8 @@ export default defineConfig({
     url: `http://localhost:${PORT}/api/auth/providers`,
     reuseExistingServer: false,
     env: {
-      NEXTAUTH_URL: `http://localhost:${PORT}`,
-      NEXTAUTH_SECRET: "e2e-only-secret",
+      AUTH_URL: `http://localhost:${PORT}`,
+      AUTH_SECRET: "e2e-only-secret",
       ALLOWED_GITHUB_ID: "1001",
       GITHUB_ID: "e2e-client-id",
       GITHUB_SECRET: "e2e-client-secret",

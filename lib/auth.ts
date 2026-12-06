@@ -1,14 +1,15 @@
-import { getServerSession, type NextAuthOptions } from "next-auth";
-import GitHubProvider from "next-auth/providers/github";
+import NextAuth from "next-auth";
+import GitHub from "next-auth/providers/github";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { isOwner } from "./owner";
 
-export const authOptions: NextAuthOptions = {
+// The secret comes from AUTH_SECRET (NEXTAUTH_SECRET is still read, so older deployments keep working).
+export const { handlers, auth } = NextAuth({
   providers: [
-    GitHubProvider({
-      clientId: process.env.GITHUB_ID ?? "",
-      clientSecret: process.env.GITHUB_SECRET ?? "",
+    GitHub({
+      clientId: process.env.GITHUB_ID,
+      clientSecret: process.env.GITHUB_SECRET,
       // identity only: no access to repositories or email
       authorization: { params: { scope: "read:user" } },
     }),
@@ -16,20 +17,19 @@ export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
   pages: { signIn: "/signin", error: "/signin" },
   callbacks: {
-    signIn: ({ account, profile }) =>
-      account?.provider === "github" && isOwner((profile as { id?: unknown } | undefined)?.id),
+    signIn: ({ account, profile }) => account?.provider === "github" && isOwner(profile?.id),
     jwt: ({ token, profile }) => {
-      if (profile) token.githubId = String((profile as { id?: unknown }).id);
+      if (profile) token.githubId = String(profile.id);
       return token;
     },
     session: ({ session, token }) => ({ ...session, githubId: token.githubId }),
   },
-};
+});
 
 /** Checks the session against ALLOWED_GITHUB_ID on every call, so changing the variable revokes access. */
 export async function isOwnerSession(): Promise<boolean> {
   await io(); // session decoding uses crypto: keep it at request time, out of the static shell
-  const session = await getServerSession(authOptions);
+  const session = await auth();
   return isOwner(session?.githubId);
 }
 

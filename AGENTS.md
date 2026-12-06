@@ -6,7 +6,7 @@ private GitHub repository of documents (named by `DOCS_REPO`; "the documents rep
 each owner deploys their own copy (README, "Set it up for yourself"). The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 - **Stack:** Next.js (App Router) + TypeScript + Tailwind; Auth.js with GitHub sign-in, allowlisted by the
-  owner's numeric GitHub user ID (next-auth v4, JWT sessions, no database); plain `fetch` to the GitHub REST API
+  owner's numeric GitHub user ID (Auth.js v5, the `next-auth` beta; JWT sessions, no database); plain `fetch` to the GitHub REST API
   with a read-only token scoped to the documents repository's contents; Vercel; Vitest for unit tests, Playwright for end-to-end
   tests. The backend is the Next.js route handlers and server components: no separate server.
 - **Stage:** greenfield. Good means the owner finds and downloads any document from a phone in about 10 s,
@@ -26,7 +26,7 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
 - `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`), `github.ts`
   (tree snapshot, download link), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search).
 - `proxy.ts` is the first gate; every page and route handler checks the session again. `app/signin/` is the only
-  public page (sign-in and next-auth's error page); `app/icon.svg` and `app/apple-icon.png` are public too. The
+  public page (sign-in and Auth.js's error page); `app/icon.svg` and `app/apple-icon.png` are public too. The
   sign-in page says nothing about whose library it is or what is in it, and loads nothing from other sites (e2e).
 - UI: shadcn/ui ("new-york", neutral), its source owned in `components/ui/` (only what is used; changed from
   upstream: 44 px button sizes and no `asChild`, so no Radix). Style a link as a button with `buttonVariants()`.
