@@ -158,7 +158,7 @@ On your own copy, switch on GitHub's free protections once:
    be pinned to a full-length commit SHA**.
 
 ## Develop
-1. `npm ci`
+1. Node.js 26 (the version in `package.json` `engines`; CI and Vercel use it too), then `npm ci`
 2. Copy `.env.example` to `.env.local` and fill it in (never commit it). Sign-in on your computer needs a second
    OAuth app with the callback URL `http://localhost:3000/api/auth/callback/github`.
 3. `npm run dev`, then open http://localhost:3000.
