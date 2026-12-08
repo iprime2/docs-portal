@@ -21,7 +21,7 @@
     "geist": "1.9.2",
     "lucide-react": "1.88.0",
     "next": "16.5.0",
-    "next-auth": "4.24.15",
+    "next-auth": "5.0.0-beta.32",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",

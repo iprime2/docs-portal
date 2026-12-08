@@ -23,7 +23,7 @@ const SUBHEAD = "A private library with one key. Find, preview and save any file
 
 /**
  * Public, so it says nothing about whose library this is or what is in it: no names, no file names, no
- * repository. Also next-auth's error page (`?error=`).
+ * repository. Also Auth.js's error page (`?error=`).
  */
 export default function SignInPage({ searchParams }: PageProps<"/signin">) {
   return (
@@ -73,7 +73,7 @@ async function SignInForm({ searchParams }: Pick<PageProps<"/signin">, "searchPa
           {MESSAGES[error] ?? "Sign-in failed. Try again."}
         </p>
       )}
-      {/* only same-site paths: next-auth checks this too */}
+      {/* only same-site paths: Auth.js checks this too */}
       <SignInButton callbackUrl={callbackUrl?.startsWith("/") && !callbackUrl.startsWith("//") ? callbackUrl : "/browse"} />
     </>
   );

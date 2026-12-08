@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInAs } from "./session";
+import { SESSION_COOKIE, signInAs } from "./session";
 
 test("a visitor is sent to sign in", async ({ page }) => {
   await page.goto("/");
@@ -13,7 +13,7 @@ test("a visitor cannot download", async ({ request }) => {
 });
 
 test("a forged session cookie is refused", async ({ context, page }) => {
-  await context.addCookies([{ name: "next-auth.session-token", value: "forged", url: "http://localhost:3100" }]);
+  await context.addCookies([{ name: SESSION_COOKIE, value: "forged", url: "http://localhost:3100" }]);
   await page.goto("/browse");
   await expect(page).toHaveURL(/\/signin\?/);
 });

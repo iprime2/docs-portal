@@ -12,7 +12,7 @@ export function SignInButton({ callbackUrl }: { callbackUrl: string }) {
       disabled={busy}
       onClick={() => {
         setBusy(true);
-        signIn("github", { callbackUrl }).catch(() => setBusy(false));
+        signIn("github", { redirectTo: callbackUrl }).catch(() => setBusy(false));
       }}
       className="w-full"
     >
