@@ -12,6 +12,7 @@ import { baseName, neighbours, type Neighbours } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
+import { CopyLinkButton } from "./copy-link-button";
 import { FileStepper } from "./file-stepper";
 import { Preview } from "./preview";
 import { RememberFile } from "./remember-file";
@@ -49,10 +50,11 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
         back={{ href: browseHref(parentDir(path)), label: "Back to folder" }}
         actions={
           <>
+            <CopyLinkButton path={path} />
             {(kind === "pdf" || kind === "image") && <ToolsDialog path={path} />}
-            <DownloadLink path={path} className={cn(buttonVariants(), "ml-1")}>
+            <DownloadLink path={path} label="Download" className={cn(buttonVariants(), "ml-1 max-sm:w-11 max-sm:px-0")}>
               <Download />
-              Download
+              <span className="max-sm:sr-only">Download</span>
             </DownloadLink>
           </>
         }

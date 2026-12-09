@@ -77,6 +77,15 @@ test("signing out clears the recent files and pinned folders", async ({ page }) 
   expect(await page.evaluate(() => localStorage.getItem("pinned-folders"))).toBeNull();
 });
 
+test("copies the app's own link to the file", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await serveFile(page, "made-up text");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await page.getByRole("button", { name: "Copy link to this file" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Link copied" })).toBeAttached();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${baseURL}/preview?path=papers%2Fnotes.txt`);
+});
+
 test("explains a missing file", async ({ page }) => {
   await serveFile(page, "Not found", 404);
   await page.goto("/preview?path=papers%2Fgone.pdf");
