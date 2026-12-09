@@ -17,10 +17,10 @@ export function FileStepper({ prev, next, index, count }: Neighbours) {
 
   useEffect(() => {
     const go = (path?: string) => path && router.push(previewHref(path));
-    // keys and swipes belong to the dialog, a text field or a sideways-scrolling text preview when one is in use
+    // keys and swipes belong to the dialog, a text field, a sideways-scrolling text preview or a zoomed image when one is in use
     const busy = (target: EventTarget | null) =>
       document.querySelector("dialog[open]") !== null ||
-      (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, pre") !== null));
+      (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, pre, [data-zoomed]") !== null));
 
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || busy(e.target)) return;
