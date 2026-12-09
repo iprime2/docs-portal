@@ -1,5 +1,9 @@
 // Safe for client and server code.
-export const browseHref = (dir: string) => (dir ? `/browse?dir=${encodeURIComponent(dir)}` : "/browse");
+/** A folder ("" is the root), with its files' sort order when it is not the default. */
+export const browseHref = (dir: string, sort = "name") => {
+  const qs = [dir && `dir=${encodeURIComponent(dir)}`, sort !== "name" && `sort=${encodeURIComponent(sort)}`].filter(Boolean).join("&");
+  return qs ? `/browse?${qs}` : "/browse";
+};
 export const downloadHref = (path: string) => `/api/download?path=${encodeURIComponent(path)}`;
 export const previewHref = (path: string) => `/preview?path=${encodeURIComponent(path)}`;
 export const parentDir = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));

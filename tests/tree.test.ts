@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestorFolders, buildTree, neighbours, countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats, type TreeNode } from "@/lib/tree";
+import { ancestorFolders, asSort, baseName, buildTree, neighbours, countFolders, folderExists, formatSize, listFolder, searchFiles, sortFiles, subfolderStats, type Sort, type TreeNode } from "@/lib/tree";
 
 const files = [
   { path: "readme.txt", size: 10 },
@@ -119,5 +119,43 @@ describe("neighbours", () => {
 
   it("is null for a file that is not listed", () => {
     expect(neighbours(files, "alpha/missing.pdf")).toBeNull();
+  });
+});
+
+describe("sortFiles", () => {
+  const list = [
+    { path: "d/notes", size: 5 },
+    { path: "d/b 10.pdf", size: 30 },
+    { path: "d/b 2.PDF", size: 30 },
+    { path: "d/a.png", size: 100 },
+    { path: "d/c.docx", size: 1 },
+  ];
+  const names = (sort: Sort) => sortFiles(list, sort).map((f) => baseName(f.path));
+
+  it("sorts by name in natural order", () => {
+    expect(names("name")).toEqual(["a.png", "b 2.PDF", "b 10.pdf", "c.docx", "notes"]);
+  });
+
+  it("sorts by size, largest first, ties by name", () => {
+    expect(names("size")).toEqual(["a.png", "b 2.PDF", "b 10.pdf", "notes", "c.docx"]);
+  });
+
+  it("sorts by type ignoring case, then name, files without an extension last", () => {
+    expect(names("type")).toEqual(["c.docx", "b 2.PDF", "b 10.pdf", "a.png", "notes"]);
+  });
+
+  it("does not change the list it is given", () => {
+    const before = list.map((f) => f.path);
+    sortFiles(list, "size");
+    expect(list.map((f) => f.path)).toEqual(before);
+  });
+});
+
+describe("asSort", () => {
+  it("keeps known values and maps anything else to name", () => {
+    expect(asSort("size")).toBe("size");
+    expect(asSort("type")).toBe("type");
+    expect(asSort("name")).toBe("name");
+    for (const v of ["", "SIZE", "date", undefined, null, ["size"], "__proto__"]) expect(asSort(v)).toBe("name");
   });
 });

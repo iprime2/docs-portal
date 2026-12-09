@@ -31,6 +31,9 @@ describe("links", () => {
     expect(previewHref("x/y.png")).toBe("/preview?path=x%2Fy.png");
     expect(browseHref("")).toBe("/browse");
     expect(browseHref("a/b c")).toBe("/browse?dir=a%2Fb%20c");
+    expect(browseHref("a/b c", "size")).toBe("/browse?dir=a%2Fb%20c&sort=size");
+    expect(browseHref("", "type")).toBe("/browse?sort=type");
+    expect(browseHref("a", "name")).toBe("/browse?dir=a");
   });
 
   it("finds the parent folder", () => {
