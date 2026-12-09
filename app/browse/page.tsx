@@ -1,4 +1,4 @@
-import { Download, FolderOpen, HardDrive, Search, SearchX, TriangleAlert } from "lucide-react";
+import { Download, FolderOpen, Search, SearchX, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
@@ -218,10 +218,17 @@ function Contents({ files, dir, listing, sort }: { files: RepoFile[]; dir: strin
                 .filter(Boolean)
                 .join(" · ")
             : `${plural(files.length, "file")} in ${plural(countFolders(files), "folder")} · ${formatSize(total)}`}
+          {!dir && (
+            <>
+              {" · "}
+              <Link href="/storage" className="py-3 whitespace-nowrap underline-offset-4 hover:text-foreground hover:underline">
+                Storage
+              </Link>
+            </>
+          )}
         </p>
         <div className="flex shrink-0 items-start gap-2">
           {dir && <PinButton dir={dir} />}
-          {!dir && <Link href="/storage" aria-label="Storage" title="What takes the space" className={cn(buttonVariants({ variant: "ghost" }), "px-3 text-muted-foreground")}><HardDrive className="size-5" /><span className="hidden sm:inline">Storage</span></Link>}
           <ZipButton folder={dir} files={inFolder} />
         </div>
       </div>

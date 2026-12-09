@@ -39,7 +39,7 @@ function Report({ report }: { report: StorageReport }) {
         </ul>
       </Section>
 
-      <Section title={`Biggest ${report.biggest.length === 1 ? "file" : `${report.biggest.length} files`}`}>
+      <Section title="Biggest files">
         <ol className={list}>
           {report.biggest.map((f) => (
             <li key={f.path}>

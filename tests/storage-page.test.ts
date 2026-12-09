@@ -107,7 +107,7 @@ describe("storage page", () => {
     expect(html).toContain('href="/browse?type=doc"');
     expect(html).toContain('href="/preview?path=letters%2Fone.pdf"');
     expect(html).toContain('href="/browse?dir=photos"');
-    expect(html).toContain("Biggest 3 files");
+    expect(html).toContain("Biggest files");
     expect(html).toContain("Biggest folders");
   });
 
