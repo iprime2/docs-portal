@@ -1,6 +1,7 @@
 // Browser-only: canvas, image decoding and pdf.js. Documents never leave the device.
 import { zipSync } from "fflate";
 import { findQuality, fitWithin, MAX_QUALITY, type ImageFormat } from "@/lib/convert";
+import { checkPageCount, mergeKind } from "@/lib/merge";
 import { fitPage, jpegPdf, type JpegPage } from "@/lib/pdf-writer";
 import { loadPdfjs } from "@/lib/pdfjs";
 
@@ -74,28 +75,45 @@ export async function imagesToPdf(blobs: Blob[], quality: number, onProgress: Pr
   const pages: JpegPage[] = [];
   for (const [i, blob] of blobs.entries()) {
     check(signal);
-    const bitmap = await decodeImage(blob);
-    const { width, height } = fitWithin(bitmap.width, bitmap.height, 3000);
-    const canvas = draw(bitmap, width, height, "image/jpeg");
-    bitmap.close();
-    pages.push({ jpeg: await bytesOf(await toBlob(canvas, "image/jpeg", quality)), width, height, ...fitPage(width, height) });
-    canvas.width = 0;
+    pages.push(await imagePage(blob, quality));
     onProgress(i + 1, blobs.length);
   }
   return new Blob([jpegPdf(pages) as BlobPart], { type: "application/pdf" });
 }
 
-/** Renders every page to a high-quality JPEG ("master"), one page at a time to keep memory low. */
-async function renderPages(pdf: Blob, scale: number, onProgress: Progress, signal?: AbortSignal): Promise<JpegPage[]> {
+/** An image as one JPEG page, the image's shape at A4 size. */
+async function imagePage(blob: Blob, quality: number): Promise<JpegPage> {
+  const bitmap = await decodeImage(blob);
+  const { width, height } = fitWithin(bitmap.width, bitmap.height, 3000);
+  const canvas = draw(bitmap, width, height, "image/jpeg");
+  bitmap.close();
+  try {
+    return { jpeg: await bytesOf(await toBlob(canvas, "image/jpeg", quality)), width, height, ...fitPage(width, height) };
+  } finally {
+    canvas.width = 0;
+  }
+}
+
+async function openPdf(pdf: Blob) {
   const { getDocument } = await loadPdfjs();
   const task = getDocument({ data: await bytesOf(pdf) });
-  let doc;
   try {
-    doc = await task.promise;
+    return { task, doc: await task.promise };
   } catch {
     await task.destroy();
     throw new Error("This PDF could not be opened. It may be damaged or password-protected.");
   }
+}
+
+/** Renders every page to a high-quality JPEG ("master"), one page at a time to keep memory low. */
+async function renderPages(
+  pdf: Blob,
+  scale: number,
+  onProgress: Progress,
+  signal?: AbortSignal,
+  quality = MAX_QUALITY,
+): Promise<JpegPage[]> {
+  const { task, doc } = await openPdf(pdf);
   try {
     const pages: JpegPage[] = [];
     for (let n = 1; n <= doc.numPages; n++) {
@@ -108,7 +126,7 @@ async function renderPages(pdf: Blob, scale: number, onProgress: Progress, signa
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, size.width, size.height);
       await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-      const jpeg = await bytesOf(await toBlob(canvas, "image/jpeg", MAX_QUALITY));
+      const jpeg = await bytesOf(await toBlob(canvas, "image/jpeg", quality));
       pages.push({ jpeg, ...size, pageWidth: base.width, pageHeight: base.height });
       canvas.width = 0;
       page.cleanup();
@@ -155,4 +173,54 @@ export async function pdfToImages(pdf: Blob, opts: { scale: number; quality: num
   const digits = String(pages.length).length;
   const files = Object.fromEntries(pages.map((p, i) => [`page-${String(i + 1).padStart(Math.max(2, digits), "0")}.jpg`, p.jpeg]));
   return new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: "application/zip" });
+}
+
+/**
+ * One PDF from PDFs and images, in the order given: each image is a page, each PDF adds its pages drawn as
+ * JPEGs (text is no longer selectable). Page counts are checked first, so a big or unreadable file fails
+ * before any drawing.
+ */
+export async function mergeToPdf(
+  files: File[],
+  opts: { scale: number; quality: number },
+  onProgress: Progress,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const named = async <T>(file: File, job: () => Promise<T>) => {
+    try {
+      return await job();
+    } catch (err) {
+      if (err instanceof Cancelled) throw err;
+      throw new Error(`${file.name}: ${err instanceof Error ? err.message : "could not be read."}`);
+    }
+  };
+  const counts: number[] = [];
+  for (const file of files) {
+    check(signal);
+    if (mergeKind(file) !== "pdf") counts.push(1);
+    else
+      counts.push(
+        await named(file, async () => {
+          const { task, doc } = await openPdf(file);
+          const n = doc.numPages;
+          await task.destroy();
+          return n;
+        }),
+      );
+  }
+  const total = counts.reduce((a, b) => a + b, 0);
+  checkPageCount(total);
+
+  const pages: JpegPage[] = [];
+  for (const file of files) {
+    check(signal);
+    const done = pages.length;
+    if (mergeKind(file) === "pdf") {
+      pages.push(...(await named(file, () => renderPages(file, opts.scale, (n) => onProgress(done + n, total), signal, opts.quality))));
+    } else {
+      pages.push(await named(file, () => imagePage(file, opts.quality)));
+      onProgress(pages.length, total);
+    }
+  }
+  return new Blob([jpegPdf(pages) as BlobPart], { type: "application/pdf" });
 }
