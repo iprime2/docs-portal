@@ -122,8 +122,10 @@ test("folds the actions into a More menu on a phone", async ({ browser }) => {
   await signInAs(context, "1001");
   const page = await context.newPage();
   await stubShare(page);
-  await serveFile(page, PDF_MIN);
-  await page.goto("/preview?path=papers%2Fa%20rather%20long%20made-up%20file%20name.pdf");
+  // An image, not a PDF: Chromium's PDF viewer takes focus when it loads, at a random moment, which broke the
+  // Esc and focus-return checks below now and then.
+  await serveFile(page, PNG_1PX);
+  await page.goto("/preview?path=papers%2Fa%20rather%20long%20made-up%20file%20name.png");
   const more = page.getByRole("button", { name: "More actions" });
   await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
