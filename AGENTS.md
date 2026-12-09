@@ -42,8 +42,9 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   through `fetch` and `lib/save.ts` (`fetchFile` gets the bytes the same way for share and print), so GitHub's link never reaches the address bar or history.
   `lib/recent.ts` keeps the last files opened in this browser's localStorage only (home page's Recent list; cleared on sign-out); `lib/pins.ts` the folders and files pinned to the home page (`app/browse/pin-button.tsx` for a folder, `app/preview/pin-file-button.tsx` in a preview's More menu for a file; `app/browse/pinned.tsx` lists both in one Pinned section, also when GitHub cannot be reached; a preview that gets a 404 unpins the file), the same way. Both use `lib/stored-list.ts`.
   `app/browse/recently-changed.tsx` lists the 5 newest files the last 10 commits added or changed (home page only, streamed in its own Suspense, left out if GitHub is slow or fails; cached per head commit, a failure for a minute; `recentChanges` in `lib/tree.ts` keeps only listed files).
-  `lib/links.ts`, `lib/filetypes.ts`, `lib/tree.ts`, `lib/recent.ts`, `lib/pins.ts`, `lib/stored-list.ts`, `lib/thumbs.ts`, `lib/zoom.ts`, `lib/zip.ts`, `lib/csv.ts`, `lib/content-search.ts` and `lib/save.ts` are safe for client code; `lib/pdfjs.ts` is browser-only.
-- `app/tools/` (compress and convert, in the browser; also opened over a preview by `app/preview/tools-dialog.tsx`): `engine.ts` (canvas, pdf.js via `lib/pdfjs.ts`, loaded only there),
+  `lib/links.ts`, `lib/filetypes.ts`, `lib/tree.ts`, `lib/recent.ts`, `lib/pins.ts`, `lib/stored-list.ts`, `lib/thumbs.ts`, `lib/zoom.ts`, `lib/zip.ts`, `lib/csv.ts`, `lib/content-search.ts`, `lib/merge.ts` and `lib/save.ts` are safe for client code; `lib/pdfjs.ts` is browser-only.
+- `app/tools/` (compress and convert, in the browser; also opened over a preview by `app/preview/tools-dialog.tsx`; on `/tools`
+  alone, "Merge into one PDF": device PDFs and images in a reorderable list, PDF pages drawn as JPEGs, limits in `lib/merge.ts`): `engine.ts` (canvas, pdf.js via `lib/pdfjs.ts`, loaded only there),
   `lib/convert.ts` (sizes, quality search, names) and `lib/pdf-writer.ts` (writes JPEG-page PDFs; no PDF
   library). Results are saved on the device; nothing is written to the documents repository.
 - File bytes never pass through the app: the browser follows the download route's redirect to GitHub
