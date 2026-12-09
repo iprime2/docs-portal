@@ -55,6 +55,8 @@ describe("formatSize", () => {
     expect(formatSize(512)).toBe("512 B");
     expect(formatSize(2048)).toBe("2 KB");
     expect(formatSize(32 * 1024 * 1024)).toBe("32.0 MB");
+    expect(formatSize(1023.9 * 1024 * 1024)).toBe("1023.9 MB");
+    expect(formatSize(1.5 * 1024 ** 3)).toBe("1.5 GB");
   });
 });
 
