@@ -81,7 +81,7 @@ test("converts PDF pages to JPG files in a zip", async ({ page }) => {
 
 test("makes one PDF from images chosen on the device", async ({ page }) => {
   await page.goto("/tools");
-  await page.locator("input[type=file]").setInputFiles([
+  await page.locator("input[type=file]").first().setInputFiles([
     { name: "one.png", mimeType: "image/png", buffer: png },
     { name: "two.png", mimeType: "image/png", buffer: png },
   ]);
@@ -120,4 +120,49 @@ test("compresses the open file in a dialog, staying on the preview page", async 
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator("img")).toHaveAttribute("src", /^blob:/);
+});
+
+test("merges images and a PDF into one PDF, in the order set", async ({ page }) => {
+  await page.goto("/tools");
+  await page.getByLabel("Add files to merge").setInputFiles([
+    { name: "first.png", mimeType: "image/png", buffer: png },
+    { name: "second.pdf", mimeType: "application/pdf", buffer: pdf },
+  ]);
+  const list = page.getByRole("list", { name: "Files to merge" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await page.getByLabel("Add files to merge").setInputFiles([{ name: "third.png", mimeType: "image/png", buffer: png }]);
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Move third.png up" }).click();
+  await page.getByRole("button", { name: "Move first.png down" }).click();
+  await expect(list.getByRole("listitem")).toHaveText([/third\.png/, /first\.png/, /second\.pdf/]);
+
+  await page.getByRole("button", { name: "Merge 3 files" }).click();
+  const file = await save(page, /^Save /);
+  expect(file.name).toBe("merged.pdf");
+  expect(await pageCount(file.bytes)).toBe(4);
+
+  // The PDF's two pages come last, at their own A4 size; the images are wider than tall.
+  const task = getDocument({ data: new Uint8Array(file.bytes) });
+  const doc = await task.promise;
+  const sizes = await Promise.all([1, 4].map(async (n) => (await doc.getPage(n)).getViewport({ scale: 1 })));
+  await task.destroy();
+  expect(sizes[0].width).toBeGreaterThan(sizes[0].height);
+  expect(sizes[1].height).toBeGreaterThan(sizes[1].width);
+});
+
+test("says which file could not be merged", async ({ page }) => {
+  await page.goto("/tools");
+  await page.getByLabel("Add files to merge").setInputFiles([
+    { name: "good.png", mimeType: "image/png", buffer: png },
+    { name: "broken.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a pdf") },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("made-up") },
+  ]);
+  await expect(page.getByText("left out notes.txt")).toBeVisible();
+  await page.getByRole("button", { name: "Merge 2 files" }).click();
+  await expect(page.getByText("broken.pdf: This PDF could not be opened")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Save / })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Remove broken.pdf" }).click();
+  await expect(page.getByRole("button", { name: "Merge files" })).toBeDisabled();
 });
