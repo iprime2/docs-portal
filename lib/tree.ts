@@ -72,3 +72,38 @@ export function subfolderStats(files: RepoFile[], folder: string): Map<string, {
   }
   return stats;
 }
+
+export type TreeNode = { name: string; path: string; children?: TreeNode[] };
+
+/** The files as a nested tree, folders first, each level in natural order. */
+export function buildTree(files: RepoFile[]): TreeNode[] {
+  const root: TreeNode = { name: "", path: "", children: [] };
+  const folders = new Map<string, TreeNode>([["", root]]);
+  for (const { path } of files) {
+    let parent = root;
+    for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) {
+      const dir = path.slice(0, i);
+      let folder = folders.get(dir);
+      if (!folder) {
+        folder = { name: baseName(dir), path: dir, children: [] };
+        folders.set(dir, folder);
+        parent.children!.push(folder);
+      }
+      parent = folder;
+    }
+    parent.children!.push({ name: baseName(path), path });
+  }
+  const sort = (nodes: TreeNode[]) => {
+    nodes.sort((a, b) => Number(!a.children) - Number(!b.children) || collator.compare(a.name, b.name));
+    for (const n of nodes) if (n.children) sort(n.children);
+  };
+  sort(root.children!);
+  return root.children!;
+}
+
+/** The folders that contain `path`, outermost first: "a/b/c.pdf" gives ["a", "a/b"]. */
+export function ancestorFolders(path: string): string[] {
+  const out: string[] = [];
+  for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) out.push(path.slice(0, i));
+  return out;
+}

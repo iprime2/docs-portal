@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats } from "@/lib/tree";
+import { ancestorFolders, buildTree, countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats, type TreeNode } from "@/lib/tree";
 
 const files = [
   { path: "readme.txt", size: 10 },
@@ -75,5 +75,34 @@ describe("countFolders and subfolderStats", () => {
     expect(Object.fromEntries(subfolderStats(sized, ""))).toEqual({ a: { count: 2, size: 15 }, c: { count: 1, size: 7 }, ab: { count: 1, size: 1 } });
     expect(Object.fromEntries(subfolderStats(sized, "a"))).toEqual({ b: { count: 1, size: 5 } });
     expect(subfolderStats(sized, "c").size).toBe(0);
+  });
+});
+
+describe("buildTree", () => {
+  const shape = (nodes: TreeNode[]): unknown[] => nodes.map((n) => (n.children ? { [n.path]: shape(n.children) } : n.path));
+
+  it("nests files under their folders, folders first, in natural order", () => {
+    expect(shape(buildTree(files))).toEqual([
+      { alpha: [{ "alpha/beta": ["alpha/beta/deep.png"] }, "alpha/file 2.pdf", "alpha/file 10.pdf"] },
+      { Gamma: ["Gamma/photo.jpg"] },
+      "alphabet.txt",
+      "readme.txt",
+    ]);
+  });
+
+  it("names each node by its last part", () => {
+    const beta = buildTree(files)[0].children![0];
+    expect([beta.name, beta.path]).toEqual(["beta", "alpha/beta"]);
+  });
+
+  it("is empty for no files", () => {
+    expect(buildTree([])).toEqual([]);
+  });
+});
+
+describe("ancestorFolders", () => {
+  it("lists the folders above a file, outermost first", () => {
+    expect(ancestorFolders("a/b/c.pdf")).toEqual(["a", "a/b"]);
+    expect(ancestorFolders("top.pdf")).toEqual([]);
   });
 });
