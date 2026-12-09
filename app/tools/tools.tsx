@@ -2,19 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FORMATS, outputName, PDF_LEVELS, TARGETS, type ImageFormat } from "@/lib/convert";
+import { addToMerge, MAX_MERGE_PAGES, MERGE_NAME, move } from "@/lib/merge";
 import { previewKind } from "@/lib/filetypes";
 import { downloadHref } from "@/lib/links";
 import { formatSize } from "@/lib/tree";
 import { FileBadge } from "../file-badge";
-import { Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, FilePlus, Upload, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { Cancelled, compressPdf, convertImage, decodeImage, imagesToPdf, pdfToImages, type Progress } from "./engine";
+import { Cancelled, compressPdf, convertImage, decodeImage, imagesToPdf, mergeToPdf, pdfToImages, type Progress } from "./engine";
 
 type Kind = "pdf" | "image";
 type Source = { name: string; kind: Kind; blobs: Blob[] };
-type Result = { url: string; name: string; size: number; note?: string };
+/** `from`: the size of what was put in, when it is not the source's (a merge). */
+type Result = { url: string; name: string; size: number; note?: string; from?: number };
 type Busy = { label: string; done: number; total: number };
 
 const MAX_SIDES = [0, 3000, 2000, 1600, 1200, 800];
@@ -87,7 +89,8 @@ export function Tools({ path }: { path?: string }) {
     if (files?.length) queueMicrotask(() => pickFiles(files));
   }, []);
 
-  const originalSize = source?.blobs.reduce((s, b) => s + b.size, 0) ?? 0;
+  const sourceSize = source?.blobs.reduce((s, b) => s + b.size, 0) ?? 0;
+  const originalSize = result?.from ?? sourceSize;
 
   return (
     <div className="space-y-4">
@@ -112,12 +115,13 @@ export function Tools({ path }: { path?: string }) {
             <span className="block truncate text-sm font-medium">
               {source.blobs.length > 1 ? `${source.blobs.length} images` : source.name.slice(source.name.lastIndexOf("/") + 1)}
             </span>
-            <span className="block text-xs text-muted-foreground">{formatSize(originalSize)}</span>
+            <span className="block text-xs text-muted-foreground">{formatSize(sourceSize)}</span>
           </span>
         </div>
       )}
       {source?.kind === "image" && <ImageTools source={source} disabled={!!busy} run={run} />}
       {source?.kind === "pdf" && <PdfTools source={source} disabled={!!busy} run={run} />}
+      {!path && <MergeTool disabled={!!busy} run={run} />}
       {busy && (
         <div className={cn(card, "flex items-center gap-3 px-4 py-3 text-sm")} role="status">
           <span className="shrink-0 font-medium">{busy.label}</span>
@@ -149,7 +153,10 @@ export function Tools({ path }: { path?: string }) {
   );
 }
 
-type Run = (label: string, job: (progress: Progress, signal: AbortSignal) => Promise<{ blob: Blob; name: string; size: number; note?: string }>) => void;
+type Run = (
+  label: string,
+  job: (progress: Progress, signal: AbortSignal) => Promise<{ blob: Blob; name: string; size: number; note?: string; from?: number }>,
+) => void;
 
 function TargetSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
@@ -284,5 +291,105 @@ function PdfTools({ source, disabled, run }: { source: Source; disabled: boolean
         </button>
       </div>
     </fieldset>
+  );
+}
+
+type Listed = { id: number; file: File };
+let nextId = 0;
+const iconButton = buttonVariants({ variant: "ghost", size: "icon" });
+
+/** Merge PDFs and images, in an order the user sets, into one PDF. */
+function MergeTool({ disabled, run }: { disabled: boolean; run: Run }) {
+  const [files, setList] = useState<Listed[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  // The list as last set: a pick can arrive twice (the change event and the check after loading) before React renders.
+  const latest = useRef(files);
+  const setFiles = (next: Listed[]) => setList((latest.current = next));
+  const { scale, quality } = PDF_LEVELS[0];
+
+  function add(picked: File[]) {
+    const prev = latest.current;
+    const fresh = picked.filter((f) => !prev.some((l) => l.file === f));
+    if (picker.current) picker.current.value = "";
+    if (!fresh.length) return;
+    const r = addToMerge(prev.map((l) => l.file), fresh);
+    setFiles([...prev, ...r.list.slice(prev.length).map((file) => ({ id: nextId++, file }))]);
+    setError(r.error);
+  }
+
+  // As above: files picked before the page finished loading fire no change event.
+  useEffect(() => {
+    const picked = Array.from(picker.current?.files ?? []);
+    if (picked.length) queueMicrotask(() => add(picked));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const merge = () =>
+    run("Merging", async (progress, signal) => {
+      const list = files.map((l) => l.file);
+      const blob = await mergeToPdf(list, { scale, quality }, progress, signal);
+      return { blob, size: blob.size, name: MERGE_NAME, from: list.reduce((s, f) => s + f.size, 0) };
+    });
+
+  return (
+    <section aria-labelledby="merge-title" className={cn(card, "space-y-3 px-4 py-4")}>
+      <div>
+        <h2 id="merge-title" className="font-medium">
+          Merge into one PDF
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          PDFs and images, in the order you set, up to {MAX_MERGE_PAGES} pages. PDF pages become images; text won&apos;t be selectable.
+        </p>
+      </div>
+      <fieldset disabled={disabled} className="space-y-3">
+        {files.length > 0 && (
+          <ol aria-label="Files to merge" className="divide-y rounded-md border">
+            {files.map((l, i) => (
+              <li key={l.id} className="flex items-center gap-2 py-1 pr-1 pl-3">
+                <FileBadge name={l.file.name} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{l.file.name}</span>
+                  <span className="block text-xs text-muted-foreground">{formatSize(l.file.size)}</span>
+                </span>
+                <button type="button" aria-label={`Move ${l.file.name} up`} disabled={i === 0} onClick={() => setFiles(move(files, i, i - 1))} className={iconButton}>
+                  <ArrowUp />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${l.file.name} down`}
+                  disabled={i === files.length - 1}
+                  onClick={() => setFiles(move(files, i, i + 1))}
+                  className={iconButton}
+                >
+                  <ArrowDown />
+                </button>
+                <button type="button" aria-label={`Remove ${l.file.name}`} onClick={() => setFiles(files.filter((f) => f.id !== l.id))} className={iconButton}>
+                  <X />
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <div className="flex flex-wrap gap-2">
+          <label className={cn(secondary, "cursor-pointer has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50")}>
+            <FilePlus />
+            {files.length ? "Add more files" : "Add files"}
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              multiple
+              aria-label="Add files to merge"
+              ref={picker}
+              onChange={(e) => add(Array.from(e.target.files ?? []))}
+              className="sr-only"
+            />
+          </label>
+          <button type="button" onClick={merge} disabled={files.length < 2} className={button}>
+            Merge {files.length > 1 ? `${files.length} files` : "files"}
+          </button>
+        </div>
+      </fieldset>
+    </section>
   );
 }
