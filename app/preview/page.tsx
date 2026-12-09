@@ -14,8 +14,11 @@ import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
 import { CopyLinkButton } from "./copy-link-button";
 import { FileStepper } from "./file-stepper";
+import { MoreMenu } from "./more-menu";
 import { Preview } from "./preview";
+import { PrintButton } from "./print-button";
 import { RememberFile } from "./remember-file";
+import { ShareButton } from "./share-button";
 import { ToolsDialog } from "./tools-dialog";
 
 export default function PreviewPage({ searchParams }: PageProps<"/preview">) {
@@ -35,6 +38,8 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
   const kind = previewKind(path);
 
   const name = baseName(path);
+  const mime = mimeType(path);
+  const printable = kind === "pdf" || kind === "image";
   let steps: Neighbours | null = null;
   try {
     steps = neighbours((await getSnapshot()).files, path);
@@ -50,8 +55,12 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
         back={{ href: browseHref(parentDir(path)), label: "Back to folder" }}
         actions={
           <>
-            <CopyLinkButton path={path} />
-            {(kind === "pdf" || kind === "image") && <ToolsDialog path={path} />}
+            <MoreMenu>
+              <ShareButton path={path} mime={mime} />
+              {printable && <PrintButton path={path} mime={mime} />}
+              <CopyLinkButton path={path} />
+              {printable && <ToolsDialog path={path} />}
+            </MoreMenu>
             <DownloadLink path={path} label="Download" className={cn(buttonVariants(), "ml-1 max-sm:w-11 max-sm:px-0")}>
               <Download />
               <span className="max-sm:sr-only">Download</span>
@@ -62,7 +71,7 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 py-4 sm:px-4 sm:py-6">
         {steps && <FileStepper {...steps} />}
         {kind ? (
-          <Preview key={path} path={path} kind={kind} mime={mimeType(path)} />
+          <Preview key={path} path={path} kind={kind} mime={mime} />
         ) : (
           <Empty className="rounded-xl border border-dashed">
             <EmptyHeader>

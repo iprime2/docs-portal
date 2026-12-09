@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { actionClass } from "./more-menu";
 
 // Loaded on first open, so the preview page does not carry the image and PDF engine.
 const Tools = dynamic(() => import("../tools/tools").then((m) => m.Tools), {
@@ -20,19 +21,18 @@ export function ToolsDialog({ path }: { path: string }) {
 
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Compress or convert"
+      <button
+        type="button"
         title="Compress or convert"
-        className="text-muted-foreground"
+        className={actionClass}
         onClick={() => {
           setOpen(true);
           panel.current?.showModal();
         }}
       >
         <SlidersHorizontal className="size-5" />
-      </Button>
+        <span className="sm:sr-only">Compress or convert</span>
+      </button>
       <dialog
         ref={panel}
         aria-label="Compress or convert"

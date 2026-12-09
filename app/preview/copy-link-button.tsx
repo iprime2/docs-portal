@@ -2,8 +2,8 @@
 
 import { Check, Link2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { previewHref } from "@/lib/links";
+import { actionClass } from "./more-menu";
 
 /**
  * Copies this app's own link to the file, to open it on another device. The link still needs the owner's
@@ -29,9 +29,10 @@ export function CopyLinkButton({ path }: { path: string }) {
 
   return (
     <>
-      <Button variant="ghost" size="icon" aria-label="Copy link to this file" title="Copy link" className="text-muted-foreground" onClick={copy}>
+      <button type="button" aria-label="Copy link to this file" title="Copy link" className={actionClass} onClick={copy}>
         {state === "copied" ? <Check className="size-5" /> : state === "failed" ? <X className="size-5" /> : <Link2 className="size-5" />}
-      </Button>
+        <span className="sm:sr-only">{state === "copied" ? "Link copied" : "Copy link"}</span>
+      </button>
       <span role="status" className="sr-only">
         {state === "copied" ? "Link copied" : state === "failed" ? "Could not copy the link" : ""}
       </span>
