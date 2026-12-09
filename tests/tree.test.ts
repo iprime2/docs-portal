@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestorFolders, buildTree, countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats, type TreeNode } from "@/lib/tree";
+import { ancestorFolders, buildTree, neighbours, countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats, type TreeNode } from "@/lib/tree";
 
 const files = [
   { path: "readme.txt", size: 10 },
@@ -104,5 +104,20 @@ describe("ancestorFolders", () => {
   it("lists the folders above a file, outermost first", () => {
     expect(ancestorFolders("a/b/c.pdf")).toEqual(["a", "a/b"]);
     expect(ancestorFolders("top.pdf")).toEqual([]);
+  });
+});
+
+describe("neighbours", () => {
+  it("finds the files before and after, in natural order, within the folder only", () => {
+    expect(neighbours(files, "alpha/file 2.pdf")).toEqual({ prev: undefined, next: "alpha/file 10.pdf", index: 0, count: 2 });
+    expect(neighbours(files, "alpha/file 10.pdf")).toEqual({ prev: "alpha/file 2.pdf", next: undefined, index: 1, count: 2 });
+  });
+
+  it("works at the root", () => {
+    expect(neighbours(files, "readme.txt")).toEqual({ prev: "alphabet.txt", next: undefined, index: 1, count: 2 });
+  });
+
+  it("is null for a file that is not listed", () => {
+    expect(neighbours(files, "alpha/missing.pdf")).toBeNull();
   });
 });

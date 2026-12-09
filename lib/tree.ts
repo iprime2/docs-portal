@@ -107,3 +107,14 @@ export function ancestorFolders(path: string): string[] {
   for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) out.push(path.slice(0, i));
   return out;
 }
+
+export type Neighbours = { prev?: string; next?: string; index: number; count: number };
+
+/** The files before and after `path` in its folder, in listing order; null if it is not listed. */
+export function neighbours(files: RepoFile[], path: string): Neighbours | null {
+  const slash = path.lastIndexOf("/");
+  const siblings = listFolder(files, slash === -1 ? "" : path.slice(0, slash)).files;
+  const index = siblings.findIndex((f) => f.path === path);
+  if (index === -1) return null;
+  return { prev: siblings[index - 1]?.path, next: siblings[index + 1]?.path, index, count: siblings.length };
+}
