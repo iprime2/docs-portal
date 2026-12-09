@@ -15,3 +15,12 @@ export const searchHref = (query: string, type: string | null) => {
   const qs = params.toString();
   return qs ? `/browse?${qs}` : "/browse";
 };
+/** A link from inside a document, kept only if it is an absolute http(s) URL; anything else is shown as text. */
+export function safeHref(href: string | null | undefined): string | undefined {
+  try {
+    const url = new URL(href ?? "");
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}

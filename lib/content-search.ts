@@ -1,5 +1,5 @@
 // Search inside small text files, in the browser. Safe for client code.
-import { fileGroup, previewKind, type FileGroup } from "./filetypes";
+import { fileGroup, previewKind, isTextKind, type FileGroup } from "./filetypes";
 import { downloadHref } from "./links";
 import type { RepoFile } from "./tree";
 
@@ -12,7 +12,7 @@ const SNIPPET_LENGTH = 80;
 export function contentCandidates(files: RepoFile[], exclude: Iterable<string>, group: FileGroup | null = null, limit = CONTENT_FILE_LIMIT): RepoFile[] {
   const skip = new Set(exclude);
   return files
-    .filter((f) => previewKind(f.path) === "text" && f.size <= CONTENT_SIZE_LIMIT && !skip.has(f.path) && (!group || fileGroup(f.path) === group))
+    .filter((f) => isTextKind(previewKind(f.path)) && f.size <= CONTENT_SIZE_LIMIT && !skip.has(f.path) && (!group || fileGroup(f.path) === group))
     .sort((a, b) => a.size - b.size || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     .slice(0, limit)
     .map(({ path, size }) => ({ path, size }));
