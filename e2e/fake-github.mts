@@ -6,8 +6,7 @@
 //   e2e/docs        everything works
 //   e2e/no-commits  the commit list answers 500 ("Recently changed" is left out)
 //   e2e/no-tree     the tree answers 500 (the app shows its error state)
-// A request with `x-fake-fail: <status>` gets that status, and `x-fake-delay: <ms>` waits first (for tests
-// that call the fake directly). Every API call must carry the fake token, as the app sends GITHUB_TOKEN.
+// Every API call must carry the fake token, as the app sends GITHUB_TOKEN.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 const FAKE_TOKEN = "fake-github-token"; // playwright.config.ts gives the app this GITHUB_TOKEN
@@ -75,10 +74,6 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", ORIGIN);
-  const delay = Number(req.headers["x-fake-delay"] ?? 0);
-  if (delay > 0) await new Promise((r) => setTimeout(r, Math.min(delay, 30_000)));
-  const forced = Number(req.headers["x-fake-fail"] ?? 0);
-  if (forced >= 400) return send(res, forced, "forced failure");
 
   if (url.pathname === "/") return send(res, 200, "fake github");
 
