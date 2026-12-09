@@ -130,11 +130,11 @@ test("explains a missing file", async ({ page }) => {
 });
 
 test("offers download only for other types", async ({ page }) => {
-  await page.goto("/preview?path=papers%2Fsheet.xlsx");
+  await page.goto("/preview?path=papers%2Fsheet.xls");
   await expect(page.getByText("has no preview")).toBeVisible();
   await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute(
     "href",
-    "/api/download?path=papers%2Fsheet.xlsx",
+    "/api/download?path=papers%2Fsheet.xls",
   );
 });
 

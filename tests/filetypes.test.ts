@@ -8,8 +8,13 @@ describe("previewKind", () => {
     ["photo.jpeg", "image"],
     ["x/y/scan.Png", "image"],
     ["notes.txt", "text"],
-    ["sheet.xlsx", null],
-    ["letter.docx", null],
+    ["readme.MD", "markdown"],
+    ["list.csv", "csv"],
+    ["list.tsv", "tsv"],
+    ["sheet.xlsx", "xlsx"],
+    ["letter.docx", "docx"],
+    ["old.doc", null],
+    ["old.xls", null],
     ["archive.zip", null],
     ["README", null],
     [".pdf", null],
@@ -21,7 +26,8 @@ describe("mimeType", () => {
   it("maps previewable types and falls back to octet-stream", () => {
     expect(mimeType("a.pdf")).toBe("application/pdf");
     expect(mimeType("a.JPG")).toBe("image/jpeg");
-    expect(mimeType("a.docx")).toBe("application/octet-stream");
+    expect(mimeType("a.docx")).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(mimeType("a.doc")).toBe("application/octet-stream");
   });
 });
 
