@@ -48,7 +48,12 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   library). Results are saved on the device; nothing is written to the documents repository.
 - File bytes never pass through the app: the browser follows the download route's redirect to GitHub
   (which allows any origin) and previews or zips from memory.
-- Unit tests in `tests/`, end-to-end tests in `e2e/` (made-up settings, no GitHub access).
+- Unit tests in `tests/` (`routes.integration.test.ts` and `proxy.test.ts` call the route handlers and `proxy.ts` with
+  real auth and GitHub code, only Auth.js's session lookup or `fetch` stubbed), end-to-end tests in `e2e/` (made-up settings).
+  `playwright.config.ts` starts one app with no GitHub settings (must fail closed; `e2e/*.spec.ts`) and three on
+  `e2e/fake-github.mts`, a fake GitHub with made-up files, reached through `GITHUB_API_URL` (`apiBase` in
+  `lib/github.ts` accepts only http loopback; tests only): `e2e/fake/app.spec.ts`, and `no-commits`/`no-tree` for failures.
+  The fake serves file bytes from loopback, which the CSP refuses, so that project sets `bypassCSP`; the CSP is unchanged.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then `npm run e2e`. CI runs all five.
 - `.github/workflows/`: `ci.yml` (the five checks on every PR and push to `main`), `security.yml` (dependency
   checks, CodeQL, and a list of changed security-sensitive files; also weekly) and `uptime.yml` (checks
