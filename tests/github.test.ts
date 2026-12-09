@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearSnapshotCache, getDownloadUrl, getSnapshot, GitHubError } from "@/lib/github";
+import { clearChangesCache, clearSnapshotCache, getDownloadUrl, getRecentChanges, getSnapshot, GitHubError } from "@/lib/github";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -34,6 +34,7 @@ beforeEach(() => {
   vi.stubEnv("DOCS_REPO", "owner/repo");
   vi.stubEnv("DENY_PATTERNS", "private/**");
   clearSnapshotCache();
+  clearChangesCache();
 });
 
 afterEach(() => {
@@ -123,5 +124,65 @@ describe("getDownloadUrl", () => {
   ])("refuses %j", async (body) => {
     vi.stubGlobal("fetch", vi.fn(async () => respond(body)));
     await expect(getDownloadUrl("a.pdf", COMMIT)).rejects.toEqual(new GitHubError(502));
+  });
+});
+
+describe("getRecentChanges", () => {
+  const sha = (c: string) => c.repeat(40);
+  function changesStub(count = 2) {
+    return vi.fn<Fetch>(async (url) => {
+      if (url.includes("/commits?")) return respond(Array.from({ length: count }, (_, i) => ({ sha: sha("0123456789abcdef"[i]) })).concat([{ sha: "../x" }]));
+      const m = url.match(/\/commits\/([0-9a-f]{40})$/);
+      if (!m) throw new Error(`unexpected ${url}`);
+      return respond({
+        commit: { committer: { date: `2026-03-0${(parseInt(m[1][0], 16) % 9) + 1}T00:00:00Z` } },
+        files: [
+          { filename: `papers/${m[1][0]}.pdf`, status: "modified" },
+          { filename: "papers/old.pdf", status: "removed" },
+        ],
+      });
+    });
+  }
+
+  it("lists the head's recent commits, then each one's files, leaving removals and bad shas out", async () => {
+    const fetch = changesStub();
+    vi.stubGlobal("fetch", fetch);
+    await expect(getRecentChanges(COMMIT)).resolves.toEqual([
+      { date: "2026-03-01T00:00:00Z", paths: ["papers/0.pdf"] },
+      { date: "2026-03-02T00:00:00Z", paths: ["papers/1.pdf"] },
+    ]);
+    expect(fetch.mock.calls[0][0]).toBe(`https://api.github.com/repos/owner/repo/commits?sha=${COMMIT}&per_page=10`);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("makes at most 11 calls", async () => {
+    const fetch = changesStub(16);
+    vi.stubGlobal("fetch", fetch);
+    await getRecentChanges(COMMIT);
+    expect(fetch).toHaveBeenCalledTimes(11);
+  });
+
+  it("is cached until the head commit changes", async () => {
+    const fetch = changesStub();
+    vi.stubGlobal("fetch", fetch);
+    await getRecentChanges(COMMIT);
+    await getRecentChanges(COMMIT);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await getRecentChanges(sha("b"));
+    expect(fetch).toHaveBeenCalledTimes(6);
+  });
+
+  it("fails as a whole and does not cache the failure", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => respond("rate limited", 403)));
+    await expect(getRecentChanges(COMMIT)).rejects.toEqual(new GitHubError(403));
+    vi.stubGlobal("fetch", changesStub());
+    await expect(getRecentChanges(COMMIT)).resolves.toHaveLength(2);
+  });
+
+  it("refuses a commit that is not a sha", async () => {
+    const fetch = changesStub();
+    vi.stubGlobal("fetch", fetch);
+    await expect(getRecentChanges("main")).rejects.toEqual(new GitHubError(502));
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
