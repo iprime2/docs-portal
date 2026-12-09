@@ -26,7 +26,9 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
 - `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`), `github.ts`
   (tree snapshot, download link), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search).
 - `proxy.ts` is the first gate; every page and route handler checks the session again. `app/signin/` is the only
-  public page (sign-in and Auth.js's error page); `app/icon.svg` and `app/apple-icon.png` are public too. The
+  public page (sign-in and Auth.js's error page); `app/icon.svg`, `app/apple-icon.png`, `public/icon-192.png`,
+  `public/icon-512.png` and `app/manifest.ts` (`/manifest.webmanifest`, "Add to Home Screen" opens `/browse`
+  standalone; no service worker, nothing cached offline) are public too. The
   sign-in page says nothing about whose library it is or what is in it, and loads nothing from other sites (e2e).
 - UI: shadcn/ui ("new-york", neutral), its source owned in `components/ui/` (only what is used; changed from
   upstream: 44 px button sizes and no `asChild`, so no Radix). Style a link as a button with `buttonVariants()`.
@@ -35,11 +37,11 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   Geist Sans from the `geist` package. Shared pieces: `app/app-bar.tsx`, `app/file-badge.tsx` (type icons; the
   groups are in `lib/filetypes.ts`), `app/logo.tsx` (same drawing as `app/icon.svg`).
 - `app/browse/page.tsx` (home, folders, search by words and by `?type=` from `FILTERS`), `app/browse/zip-button.tsx` (folder zip, in the browser), `app/browse/search-shortcut.tsx` ("/" focuses search, Esc leaves it),
-  `app/preview/` (PDF, image and text preview, in the browser; `layout.tsx` adds `file-sidebar.tsx`: `file-tree.tsx`, the folders beside the file, or behind a Files button on phones; `file-stepper.tsx` steps to the previous or next file of the folder; `copy-link-button.tsx` copies the app's own link to the file, which still needs sign-in; `pdf-view.tsx` the PDF frame with a strip of page thumbnails, drawn by pdf.js from `lib/pdfjs.ts` (loaded only for PDFs) and sized by `lib/thumbs.ts`, to jump to a page), `app/api/download/route.ts` (redirect to
+  `app/preview/` (PDF, image and text preview, in the browser; `layout.tsx` adds `file-sidebar.tsx`: `file-tree.tsx`, the folders beside the file, or behind a Files button on phones; `file-stepper.tsx` steps to the previous or next file of the folder; `copy-link-button.tsx` copies the app's own link to the file, which still needs sign-in; `zoom-image.tsx` pinch, double-tap and button zoom for images, maths in `lib/zoom.ts`; `pdf-view.tsx` the PDF frame with a strip of page thumbnails, drawn by pdf.js from `lib/pdfjs.ts` (loaded only for PDFs) and sized by `lib/thumbs.ts`, to jump to a page), `app/api/download/route.ts` (redirect to
   GitHub's link), `app/api/health/route.ts` (uptime check, no session). `app/download-link.tsx` downloads
   through `fetch` and `lib/save.ts`, so GitHub's link never reaches the address bar or history.
   `lib/recent.ts` keeps the last files opened in this browser's localStorage only (home page's Recent list; cleared on sign-out); `lib/pins.ts` the folders pinned to the home page (`app/browse/pin-button.tsx`, `pinned-folders.tsx`), the same way. Both use `lib/stored-list.ts`.
-  `lib/links.ts`, `lib/filetypes.ts`, `lib/tree.ts`, `lib/recent.ts`, `lib/pins.ts`, `lib/stored-list.ts`, `lib/thumbs.ts`, `lib/zip.ts` and `lib/save.ts` are safe for client code; `lib/pdfjs.ts` is browser-only.
+  `lib/links.ts`, `lib/filetypes.ts`, `lib/tree.ts`, `lib/recent.ts`, `lib/pins.ts`, `lib/stored-list.ts`, `lib/thumbs.ts`, `lib/zoom.ts`, `lib/zip.ts` and `lib/save.ts` are safe for client code; `lib/pdfjs.ts` is browser-only.
 - `app/tools/` (compress and convert, in the browser; also opened over a preview by `app/preview/tools-dialog.tsx`): `engine.ts` (canvas, pdf.js via `lib/pdfjs.ts`, loaded only there),
   `lib/convert.ts` (sizes, quality search, names) and `lib/pdf-writer.ts` (writes JPEG-page PDFs; no PDF
   library). Results are saved on the device; nothing is written to the documents repository.
