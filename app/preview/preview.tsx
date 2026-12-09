@@ -4,14 +4,13 @@ import { useEffect, useState } from "react";
 import { forgetRecent } from "@/lib/recent";
 import { TEXT_PREVIEW_LIMIT, type PreviewKind } from "@/lib/filetypes";
 import { downloadHref } from "@/lib/links";
-import { Maximize2 } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PdfView } from "./pdf-view";
 import { ZoomImage } from "./zoom-image";
 
 type State =
   | { status: "loading" }
-  | { status: "ready"; url?: string; text?: string; truncated?: boolean }
+  | { status: "ready"; url?: string; blob?: Blob; text?: string; truncated?: boolean }
   | { status: "error"; message: string };
 
 /**
@@ -38,8 +37,9 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
         const text = await blob.slice(0, TEXT_PREVIEW_LIMIT).text();
         setState({ status: "ready", text, truncated });
       } else {
-        url = URL.createObjectURL(new Blob([blob], { type: mime }));
-        setState({ status: "ready", url });
+        const typed = new Blob([blob], { type: mime });
+        url = URL.createObjectURL(typed);
+        setState({ status: "ready", url, blob: typed });
       }
     })().catch((err: unknown) => {
       if (controller.signal.aborted) return;
@@ -75,13 +75,5 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
   if (kind === "image") {
     return <ZoomImage key={state.url} src={state.url} />;
   }
-  return (
-    <>
-      <iframe src={state.url} title="PDF preview" className="min-h-[72dvh] w-full flex-1 rounded-xl border bg-white shadow-xs" />
-      <a href={state.url} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline", className: "mt-3 self-start" })}>
-        <Maximize2 />
-        Open full screen
-      </a>
-    </>
-  );
+  return <PdfView url={state.url!} blob={state.blob!} />;
 }
