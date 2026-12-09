@@ -235,8 +235,8 @@ function Contents({ files, dir, listing, sort }: { files: RepoFile[]; dir: strin
                       <span className="block truncate text-sm font-medium" title={name}>
                         {name}
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {plural(s.count, "file")} · {formatSize(s.size)}
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        <span className="whitespace-nowrap">{plural(s.count, "file")} ·</span> <span className="whitespace-nowrap">{formatSize(s.size)}</span>
                       </span>
                     </span>
                   </Link>
