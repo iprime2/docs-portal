@@ -39,13 +39,15 @@ async function stubPrint(page: Page) {
   await page.addInitScript(() => {
     const w = window as Win;
     w.__printed = 0;
-    document.addEventListener(
-      "load",
-      (e) => {
-        if (e.target instanceof HTMLIFrameElement && e.target.contentWindow) e.target.contentWindow.print = () => void w.__printed!++;
+    // Swapped in whenever the app reaches for a frame's window, so it holds whether or not the frame's load event fired.
+    const real = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "contentWindow")!;
+    Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
+      get() {
+        const win = real.get!.call(this) as Window | null;
+        if (win) win.print = () => void w.__printed!++;
+        return win;
       },
-      true,
-    );
+    });
   });
 }
 
@@ -104,7 +106,8 @@ test("prints a PDF from a frame on a blob: URL", async ({ page }) => {
   await page.goto("/preview?path=papers%2Fform.pdf");
   await page.getByRole("button", { name: "Print" }).click();
   await expect(page.locator("iframe[title='Print']")).toHaveAttribute("src", /^blob:/);
-  await expect.poll(() => page.evaluate(() => (window as Win).__printed)).toBe(1);
+  // a PDF frame may never fire load, so print can wait for the 10 s fallback
+  await expect.poll(() => page.evaluate(() => (window as Win).__printed), { timeout: 15_000 }).toBe(1);
 });
 
 test("offers no Print for text", async ({ page }) => {
