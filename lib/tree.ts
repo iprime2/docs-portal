@@ -118,3 +118,26 @@ export function neighbours(files: RepoFile[], path: string): Neighbours | null {
   if (index === -1) return null;
   return { prev: siblings[index - 1]?.path, next: siblings[index + 1]?.path, index, count: siblings.length };
 }
+
+export const SORTS = ["name", "size", "type"] as const;
+export type Sort = (typeof SORTS)[number];
+
+/** The `?sort=` value as a Sort; anything unknown or missing is "name". */
+export const asSort = (value: unknown): Sort => (SORTS as readonly unknown[]).includes(value) ? (value as Sort) : "name";
+
+const extension = (path: string) => {
+  const name = baseName(path);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1) : "";
+};
+
+/** A copy of `files` by name (natural order), size (largest first) or type (extension, files without one last), ties by name. */
+export function sortFiles(files: RepoFile[], sort: Sort): RepoFile[] {
+  const byName = (a: RepoFile, b: RepoFile) => collator.compare(baseName(a.path), baseName(b.path));
+  const byType = (a: RepoFile, b: RepoFile) => {
+    const x = extension(a.path), y = extension(b.path);
+    return Number(!x) - Number(!y) || collator.compare(x, y);
+  };
+  const order = sort === "size" ? (a: RepoFile, b: RepoFile) => b.size - a.size : sort === "type" ? byType : () => 0;
+  return [...files].sort((a, b) => order(a, b) || byName(a, b));
+}
