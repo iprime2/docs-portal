@@ -4,13 +4,15 @@ import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { requireOwner } from "@/lib/auth";
+import { getSnapshot } from "@/lib/github";
 import { mimeType, previewKind } from "@/lib/filetypes";
 import { browseHref, parentDir, previewHref } from "@/lib/links";
 import { isSafePath } from "@/lib/paths";
-import { baseName } from "@/lib/tree";
+import { baseName, neighbours, type Neighbours } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
+import { FileStepper } from "./file-stepper";
 import { Preview } from "./preview";
 import { RememberFile } from "./remember-file";
 import { ToolsDialog } from "./tools-dialog";
@@ -32,6 +34,12 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
   const kind = previewKind(path);
 
   const name = baseName(path);
+  let steps: Neighbours | null = null;
+  try {
+    steps = neighbours((await getSnapshot()).files, path);
+  } catch {
+    // no stepping without the list; the preview still works
+  }
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -50,6 +58,7 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
         }
       />
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 py-4 sm:px-4 sm:py-6">
+        {steps && <FileStepper {...steps} />}
         {kind ? (
           <Preview key={path} path={path} kind={kind} mime={mimeType(path)} />
         ) : (
