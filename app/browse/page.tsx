@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
 import { extensionLabel, FileBadge, FolderBadge, groupIcon } from "../file-badge";
+import { PinButton } from "./pin-button";
+import { PinnedFolders } from "./pinned-folders";
 import { RecentFiles } from "./recent-files";
 import { ZipButton } from "./zip-button";
 
@@ -170,6 +172,7 @@ function Home({ files }: { files: RepoFile[] }) {
         <SearchForm large />
         <TypeFilters files={files} />
       </section>
+      <PinnedFolders />
       <RecentFiles />
       <Contents files={files} dir="" listing={listing} />
     </div>
@@ -199,7 +202,10 @@ function Contents({ files, dir, listing }: { files: RepoFile[]; dir: string; lis
                 .join(" · ")
             : `${plural(files.length, "file")} in ${plural(countFolders(files), "folder")} · ${formatSize(total)}`}
         </p>
-        <ZipButton folder={dir} files={inFolder} />
+        <div className="flex shrink-0 items-start gap-2">
+          {dir && <PinButton dir={dir} />}
+          <ZipButton folder={dir} files={inFolder} />
+        </div>
       </div>
       {listing.folders.length > 0 && (
         <Section title="Folders">
