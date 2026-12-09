@@ -14,5 +14,5 @@ export const proxy = auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!api/auth/|api/health$|signin$|_next/static|_next/image|icon\\.svg$|apple-icon\\.png$).*)"],
+  matcher: ["/((?!api/auth/|api/health$|signin$|_next/static|_next/image|icon\\.svg$|apple-icon\\.png$|icon-(?:192|512)\\.png$|manifest\\.webmanifest$).*)"],
 };
