@@ -65,12 +65,16 @@ test("remembers opened files on this device, newest first, and forgets a missing
   expect(await recent()).toEqual(["papers/other.txt"]);
 });
 
-test("signing out clears the recent files", async ({ page }) => {
+test("signing out clears the recent files and pinned folders", async ({ page }) => {
   await page.goto("/tools");
-  await page.evaluate(() => localStorage.setItem("recent-files", JSON.stringify(["papers/notes.txt"])));
+  await page.evaluate(() => {
+    localStorage.setItem("recent-files", JSON.stringify(["papers/notes.txt"]));
+    localStorage.setItem("pinned-folders", JSON.stringify(["papers"]));
+  });
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/signin/);
   expect(await page.evaluate(() => localStorage.getItem("recent-files"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("pinned-folders"))).toBeNull();
 });
 
 test("explains a missing file", async ({ page }) => {
