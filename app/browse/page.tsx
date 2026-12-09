@@ -12,7 +12,7 @@ import { asFilter, FILTERS, fileGroup, previewKind, type FilterGroup } from "@/l
 import { getSnapshot, type Snapshot } from "@/lib/github";
 import { browseHref, parentDir, previewHref, searchHref } from "@/lib/links";
 import { isSafePath } from "@/lib/paths";
-import { baseName, countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats, type RepoFile } from "@/lib/tree";
+import { baseName, countFolders, folderExists, formatSize, listFolder, searchFiles, sortFiles, SORTS, subfolderStats, asSort, type RepoFile, type Sort } from "@/lib/tree";
 import { contentCandidates } from "@/lib/content-search";
 import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
@@ -43,6 +43,7 @@ async function Browse({ searchParams }: Pick<PageProps<"/browse">, "searchParams
   const dir = first(params.dir);
   const query = first(params.q).trim().slice(0, 200);
   const type = asFilter(first(params.type));
+  const sort = asSort(first(params.sort));
   const searching = Boolean(query || type);
   await requireOwner(browseHref(dir));
   if (dir && !isSafePath(dir)) notFound();
@@ -76,9 +77,9 @@ async function Browse({ searchParams }: Pick<PageProps<"/browse">, "searchParams
         ) : searching ? (
           <Results all={snapshot.files} files={searchFiles(snapshot.files, query, RESULT_LIMIT, type)} query={query} type={type} />
         ) : home ? (
-          <Home files={snapshot.files} />
+          <Home files={snapshot.files} sort={sort} />
         ) : (
-          <Folder files={snapshot.files} dir={dir} />
+          <Folder files={snapshot.files} dir={dir} sort={sort} />
         )}
       </main>
     </>
@@ -174,7 +175,7 @@ function BreadcrumbCrumb({ name, href }: { name: string; href: string | null }) 
 }
 
 /** The root: a large search, type shortcuts, then the top-level folders and files. */
-function Home({ files }: { files: RepoFile[] }) {
+function Home({ files, sort }: { files: RepoFile[]; sort: Sort }) {
   const listing = listFolder(files, "");
   return (
     <div className="space-y-8 sm:space-y-10">
@@ -185,19 +186,19 @@ function Home({ files }: { files: RepoFile[] }) {
       </section>
       <PinnedFolders />
       <RecentFiles />
-      <Contents files={files} dir="" listing={listing} />
+      <Contents files={files} dir="" listing={listing} sort={sort} />
     </div>
   );
 }
 
-function Folder({ files, dir }: { files: RepoFile[]; dir: string }) {
+function Folder({ files, dir, sort }: { files: RepoFile[]; dir: string; sort: Sort }) {
   const listing = listFolder(files, dir);
   if (listing.folders.length + listing.files.length === 0) return <Notice icon={<FolderOpen />} title="This folder is empty" />;
-  return <Contents files={files} dir={dir} listing={listing} />;
+  return <Contents files={files} dir={dir} listing={listing} sort={sort} />;
 }
 
 /** A folder's subfolders as cards and its files as a list, with a summary line and the zip button. */
-function Contents({ files, dir, listing }: { files: RepoFile[]; dir: string; listing: ReturnType<typeof listFolder> }) {
+function Contents({ files, dir, listing, sort }: { files: RepoFile[]; dir: string; listing: ReturnType<typeof listFolder>; sort: Sort }) {
   const prefix = dir ? `${dir}/` : "";
   const inFolder = dir ? files.filter((f) => f.path.startsWith(prefix)) : files;
   const stats = subfolderStats(files, dir);
@@ -246,8 +247,8 @@ function Contents({ files, dir, listing }: { files: RepoFile[]; dir: string; lis
         </Section>
       )}
       {listing.files.length > 0 && (
-        <Section title="Files">
-          <FileList files={listing.files} />
+        <Section title="Files" action={listing.files.length > 1 && <SortLinks dir={dir} active={sort} />}>
+          <FileList files={sortFiles(listing.files, sort)} />
         </Section>
       )}
     </div>
@@ -277,12 +278,38 @@ function Results({ all, files, query, type }: { all: RepoFile[]; files: RepoFile
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-3 text-sm font-medium text-muted-foreground">{title}</h2>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
+        {action}
+      </div>
       {children}
     </section>
+  );
+}
+
+const SORT_LABELS: Record<Sort, string> = { name: "Name", size: "Size", type: "Type" };
+
+/** Name, Size, Type: links that keep the folder and put the order in the address. */
+function SortLinks({ dir, active }: { dir: string; active: Sort }) {
+  return (
+    <nav aria-label="Sort files" className="inline-flex shrink-0 rounded-lg border bg-muted p-0.5 dark:bg-input/30">
+      {SORTS.map((s) => (
+        <Link
+          key={s}
+          href={browseHref(dir, s)}
+          aria-current={s === active ? "true" : undefined}
+          className={cn(
+            "inline-flex h-11 items-center rounded-md px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:h-8",
+            s === active ? "bg-background text-foreground shadow-xs dark:bg-input/50" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {SORT_LABELS[s]}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

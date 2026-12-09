@@ -26,6 +26,13 @@ test.describe("signed in", () => {
     await expect(page.getByText("Could not load the file. Try again.")).toBeVisible();
   });
 
+  test("browse: an unknown sort value still shows the folder page", async ({ page }) => {
+    const res = await page.goto("/browse?dir=papers&sort=%3Cnope%3E");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: "papers" })).toBeVisible();
+    await expect(page.getByText("Could not reach GitHub")).toBeVisible(); // e2e has no GitHub
+  });
+
   test("tools: the session ended", async ({ page }) => {
     await page.route("**/api/download?*", (route) => route.fulfill({ status: 401, body: "Unauthorized" }));
     await page.goto("/tools?path=papers%2Fa.pdf");
