@@ -12,7 +12,7 @@ import { FileBadge } from "../file-badge";
 export async function RecentlyChanged({ snapshot }: { snapshot: Snapshot }) {
   let changes;
   try {
-    changes = recentChanges(await getRecentChanges(snapshot.commit), snapshot.files);
+    changes = recentChanges(await getRecentChanges(snapshot.commit), snapshot.files, 5); // short, so the folders stay near the top on a phone
   } catch (e) {
     console.warn(`recently changed unavailable: ${e instanceof GitHubError ? e.message : "unexpected error"}`); // never a path
     return null;

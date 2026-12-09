@@ -7,6 +7,7 @@ const RETRY_DELAY_MS = 300;
 const SNAPSHOT_TTL_MS = 60_000;
 const CHANGES_TIMEOUT_MS = 3_000; // the home page streams them; a slow GitHub only leaves the section out
 const CHANGES_COMMITS = 10;
+const CHANGES_FAILURE_TTL_MS = 60_000; // after a failure, leave the section out for a minute instead of waiting on GitHub each load
 
 /** A failed GitHub call. Carries only the status: never a URL, path or token, so it is safe to log. */
 export class GitHubError extends Error {
@@ -103,19 +104,21 @@ async function loadChanges(commit: string): Promise<Commit[]> {
   );
 }
 
-let changes: { commit: string; value: Promise<Commit[]> } | undefined;
+let changes: { commit: string; value: Promise<Commit[]>; until: number } | undefined;
 
 /**
  * The files touched by the last few commits up to `commit` (the snapshot's), newest first, removals left out.
- * At most 1 + 10 calls, made again only when the head commit changes. Paths are unfiltered: callers keep
- * only those in the snapshot.
+ * At most 1 + 10 calls, made again only when the head commit changes, or a minute after a failure (until
+ * then the failure is returned at once, so an outage doesn't hold every home page load). Paths are unfiltered:
+ * callers keep only those in the snapshot.
  */
 export function getRecentChanges(commit: string): Promise<Commit[]> {
-  if (changes?.commit !== commit) {
+  if (changes?.commit !== commit || Date.now() >= changes.until) {
     const value = loadChanges(commit);
-    changes = { commit, value };
+    const entry = { commit, value, until: Infinity };
+    changes = entry;
     value.catch(() => {
-      if (changes?.value === value) changes = undefined; // never cache a failure
+      entry.until = Date.now() + CHANGES_FAILURE_TTL_MS;
     });
   }
   return changes.value;

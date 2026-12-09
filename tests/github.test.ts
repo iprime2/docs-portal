@@ -172,11 +172,18 @@ describe("getRecentChanges", () => {
     expect(fetch).toHaveBeenCalledTimes(6);
   });
 
-  it("fails as a whole and does not cache the failure", async () => {
+  it("fails as a whole, answers from the failure for a minute, then tries again", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     vi.stubGlobal("fetch", vi.fn(async () => respond("rate limited", 403)));
     await expect(getRecentChanges(COMMIT)).rejects.toEqual(new GitHubError(403));
-    vi.stubGlobal("fetch", changesStub());
+    const fetch = changesStub();
+    vi.stubGlobal("fetch", fetch);
+    now.mockReturnValue(1_000_000 + 59_000);
+    await expect(getRecentChanges(COMMIT)).rejects.toEqual(new GitHubError(403));
+    expect(fetch).not.toHaveBeenCalled();
+    now.mockReturnValue(1_000_000 + 60_000);
     await expect(getRecentChanges(COMMIT)).resolves.toHaveLength(2);
+    now.mockRestore();
   });
 
   it("refuses a commit that is not a sha", async () => {
