@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestorFolders, asSort, baseName, buildTree, neighbours, countFolders, folderExists, formatSize, listFolder, searchFiles, sortFiles, subfolderStats, type Sort, type TreeNode } from "@/lib/tree";
+import { ancestorFolders, asSort, baseName, buildTree, formatAge, recentChanges, neighbours, countFolders, folderExists, formatSize, listFolder, searchFiles, sortFiles, subfolderStats, type Sort, type TreeNode } from "@/lib/tree";
 
 const files = [
   { path: "readme.txt", size: 10 },
@@ -159,5 +159,62 @@ describe("asSort", () => {
     expect(asSort("type")).toBe("type");
     expect(asSort("name")).toBe("name");
     for (const v of ["", "SIZE", "date", undefined, null, ["size"], "__proto__"]) expect(asSort(v)).toBe("name");
+  });
+});
+
+describe("recentChanges", () => {
+  const listed = [
+    { path: "a/one.pdf", size: 1 },
+    { path: "a/two.pdf", size: 1 },
+    { path: "b/three.png", size: 1 },
+    { path: "four.txt", size: 1 },
+  ];
+
+  it("lists files newest first, each once with its latest date", () => {
+    const commits = [
+      { date: "2026-03-02T10:00:00Z", paths: ["a/two.pdf", "a/one.pdf"] },
+      { date: "2026-03-01T10:00:00Z", paths: ["a/one.pdf", "b/three.png"] },
+    ];
+    expect(recentChanges(commits, listed)).toEqual([
+      { path: "a/two.pdf", date: "2026-03-02T10:00:00Z" },
+      { path: "a/one.pdf", date: "2026-03-02T10:00:00Z" },
+      { path: "b/three.png", date: "2026-03-01T10:00:00Z" },
+    ]);
+  });
+
+  it("orders commits by date even when given out of order", () => {
+    const commits = [
+      { date: "2026-03-01T10:00:00Z", paths: ["four.txt"] },
+      { date: "2026-03-05T10:00:00Z", paths: ["a/one.pdf"] },
+    ];
+    expect(recentChanges(commits, listed).map((c) => c.path)).toEqual(["a/one.pdf", "four.txt"]);
+  });
+
+  it("drops paths not in the listing: removed, renamed away or denied", () => {
+    const commits = [{ date: "2026-03-02T10:00:00Z", paths: ["gone.pdf", ".hidden", "a/one.pdf", "a"] }];
+    expect(recentChanges(commits, listed).map((c) => c.path)).toEqual(["a/one.pdf"]);
+  });
+
+  it("stops at the limit", () => {
+    const commits = [{ date: "2026-03-02T10:00:00Z", paths: listed.map((f) => f.path) }];
+    expect(recentChanges(commits, listed, 2)).toHaveLength(2);
+    expect(recentChanges([], listed)).toEqual([]);
+  });
+});
+
+describe("formatAge", () => {
+  const now = Date.parse("2026-06-15T12:00:00Z");
+  it.each([
+    ["2026-06-15T11:59:40Z", "just now"],
+    ["2026-06-15T12:00:30Z", "just now"],
+    ["2026-06-15T11:55:00Z", "5 min ago"],
+    ["2026-06-15T09:00:00Z", "3 h ago"],
+    ["2026-06-14T09:00:00Z", "yesterday"],
+    ["2026-06-12T12:00:00Z", "3 days ago"],
+    ["2026-03-04T12:00:00Z", "4 Mar"],
+    ["2025-12-31T12:00:00Z", "31 Dec 2025"],
+    ["not a date", ""],
+  ])("%s is %s", (date, label) => {
+    expect(formatAge(date, now)).toBe(label);
   });
 });

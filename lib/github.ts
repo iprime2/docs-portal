@@ -1,10 +1,13 @@
 import { denyPatterns, makeDenyMatcher } from "./paths";
-import type { RepoFile } from "./tree";
+import type { Commit, RepoFile } from "./tree";
 
 const API = "https://api.github.com";
 const TIMEOUT_MS = 10_000;
 const RETRY_DELAY_MS = 300;
 const SNAPSHOT_TTL_MS = 60_000;
+const CHANGES_TIMEOUT_MS = 3_000; // the home page streams them; a slow GitHub only leaves the section out
+const CHANGES_COMMITS = 10;
+const CHANGES_FAILURE_TTL_MS = 60_000; // after a failure, leave the section out for a minute instead of waiting on GitHub each load
 
 /** A failed GitHub call. Carries only the status: never a URL, path or token, so it is safe to log. */
 export class GitHubError extends Error {
@@ -23,7 +26,7 @@ function config() {
 }
 
 /** GET with a timeout and one retry on a network error or 5xx. Every call here is a read. */
-async function gh(path: string, accept = "application/vnd.github+json"): Promise<Response> {
+async function gh(path: string, accept = "application/vnd.github+json", timeout = TIMEOUT_MS): Promise<Response> {
   const { token } = config();
   for (let attempt = 0; ; attempt++) {
     let res: Response | undefined;
@@ -31,7 +34,7 @@ async function gh(path: string, accept = "application/vnd.github+json"): Promise
       res = await fetch(`${API}${path}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: accept, "X-GitHub-Api-Version": "2022-11-28" },
         cache: "no-store",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeout),
       });
     } catch {
       // network error or timeout: retried below
@@ -76,6 +79,53 @@ export function getSnapshot(now = Date.now()): Promise<Snapshot> {
 
 export function clearSnapshotCache() {
   cached = undefined;
+}
+
+const SHA = /^[0-9a-f]{40}$/;
+const json = "application/vnd.github+json";
+
+async function loadChanges(commit: string): Promise<Commit[]> {
+  const { repo } = config();
+  if (!SHA.test(commit)) throw new GitHubError(502);
+  const list = (await (await gh(`/repos/${repo}/commits?sha=${commit}&per_page=${CHANGES_COMMITS}`, json, CHANGES_TIMEOUT_MS)).json()) as { sha?: unknown }[];
+  const shas = (Array.isArray(list) ? list : []).map((c) => c.sha).filter((s): s is string => typeof s === "string" && SHA.test(s));
+  return Promise.all(
+    shas.slice(0, CHANGES_COMMITS).map(async (sha) => {
+      const body = (await (await gh(`/repos/${repo}/commits/${sha}`, json, CHANGES_TIMEOUT_MS)).json()) as {
+        commit?: { committer?: { date?: unknown } };
+        files?: { filename?: unknown; status?: unknown }[];
+      };
+      const date = body.commit?.committer?.date;
+      return {
+        date: typeof date === "string" ? date : "",
+        paths: (body.files ?? []).filter((f) => f.status !== "removed" && typeof f.filename === "string").map((f) => f.filename as string),
+      };
+    }),
+  );
+}
+
+let changes: { commit: string; value: Promise<Commit[]>; until: number } | undefined;
+
+/**
+ * The files touched by the last few commits up to `commit` (the snapshot's), newest first, removals left out.
+ * At most 1 + 10 calls, made again only when the head commit changes, or a minute after a failure (until
+ * then the failure is returned at once, so an outage doesn't hold every home page load). Paths are unfiltered:
+ * callers keep only those in the snapshot.
+ */
+export function getRecentChanges(commit: string): Promise<Commit[]> {
+  if (changes?.commit !== commit || Date.now() >= changes.until) {
+    const value = loadChanges(commit);
+    const entry = { commit, value, until: Infinity };
+    changes = entry;
+    value.catch(() => {
+      entry.until = Date.now() + CHANGES_FAILURE_TTL_MS;
+    });
+  }
+  return changes.value;
+}
+
+export function clearChangesCache() {
+  changes = undefined;
 }
 
 /**
