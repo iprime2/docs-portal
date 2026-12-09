@@ -145,3 +145,41 @@ export function sortFiles(files: RepoFile[], sort: Sort): RepoFile[] {
   const order = sort === "size" ? (a: RepoFile, b: RepoFile) => b.size - a.size : sort === "type" ? byType : () => 0;
   return [...files].sort((a, b) => order(a, b) || byName(a, b));
 }
+
+/** One commit of the documents repository: when it landed and the paths it added or changed. */
+export type Commit = { date: string; paths: string[] };
+export type Change = { path: string; date: string };
+
+/**
+ * The most recently added or changed files, newest first, each once with its latest date. Only files in
+ * `files` (the listed, deny-filtered snapshot) are kept, so removed, renamed-away and denied paths drop out.
+ */
+export function recentChanges(commits: Commit[], files: RepoFile[], limit = 10): Change[] {
+  const listed = new Set(files.map((f) => f.path));
+  const seen = new Set<string>();
+  const out: Change[] = [];
+  const newestFirst = [...commits].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+  for (const { date, paths } of newestFirst) {
+    for (const path of paths) {
+      if (out.length >= limit) return out;
+      if (seen.has(path) || !listed.has(path)) continue;
+      seen.add(path);
+      out.push({ path, date });
+    }
+  }
+  return out;
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago", then "4 Mar" (with the year when it is not this one), in UTC. */
+export function formatAge(date: string, now = Date.now()): string {
+  const at = Date.parse(date);
+  if (Number.isNaN(at)) return "";
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  const days = Math.floor(minutes / (24 * 60));
+  if (days < 7) return days === 1 ? "yesterday" : `${days} days ago`;
+  const sameYear = new Date(at).getUTCFullYear() === new Date(now).getUTCFullYear();
+  return new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: sameYear ? undefined : "numeric", timeZone: "UTC" });
+}

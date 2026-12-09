@@ -21,6 +21,7 @@ import { extensionLabel, FileBadge, FolderBadge, groupIcon } from "../file-badge
 import { PinButton } from "./pin-button";
 import { PinnedFolders } from "./pinned-folders";
 import { RecentFiles } from "./recent-files";
+import { RecentlyChanged } from "./recently-changed";
 import { SearchShortcut } from "./search-shortcut";
 import { ContentSearch } from "./content-search";
 import { ZipButton } from "./zip-button";
@@ -77,7 +78,7 @@ async function Browse({ searchParams }: Pick<PageProps<"/browse">, "searchParams
         ) : searching ? (
           <Results all={snapshot.files} files={searchFiles(snapshot.files, query, RESULT_LIMIT, type)} query={query} type={type} />
         ) : home ? (
-          <Home files={snapshot.files} sort={sort} />
+          <Home snapshot={snapshot} sort={sort} />
         ) : (
           <Folder files={snapshot.files} dir={dir} sort={sort} />
         )}
@@ -175,7 +176,8 @@ function BreadcrumbCrumb({ name, href }: { name: string; href: string | null }) 
 }
 
 /** The root: a large search, type shortcuts, then the top-level folders and files. */
-function Home({ files, sort }: { files: RepoFile[]; sort: Sort }) {
+function Home({ snapshot, sort }: { snapshot: Snapshot; sort: Sort }) {
+  const { files } = snapshot;
   const listing = listFolder(files, "");
   return (
     <div className="space-y-8 sm:space-y-10">
@@ -186,6 +188,9 @@ function Home({ files, sort }: { files: RepoFile[]; sort: Sort }) {
       </section>
       <PinnedFolders />
       <RecentFiles />
+      <Suspense fallback={null}>
+        <RecentlyChanged snapshot={snapshot} />
+      </Suspense>
       <Contents files={files} dir="" listing={listing} sort={sort} />
     </div>
   );
