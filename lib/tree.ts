@@ -29,9 +29,12 @@ export function folderExists(files: RepoFile[], folder: string): boolean {
   return folder === "" || files.some((f) => f.path.startsWith(`${folder}/`));
 }
 
+/** The query's words, in lower case. */
+export const queryWords = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean);
+
 /** Files whose path contains every word of the query, ignoring case, and of the given type if one is given. */
 export function searchFiles(files: RepoFile[], query: string, limit = 100, group: FileGroup | null = null): RepoFile[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = queryWords(query);
   if (words.length === 0 && !group) return [];
   return files
     .filter((f) => {
