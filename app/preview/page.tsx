@@ -1,5 +1,4 @@
-import { Download, FileQuestion, SlidersHorizontal } from "lucide-react";
-import Link from "next/link";
+import { Download, FileQuestion } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,6 +13,7 @@ import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
 import { Preview } from "./preview";
 import { RememberFile } from "./remember-file";
+import { ToolsDialog } from "./tools-dialog";
 
 export default function PreviewPage({ searchParams }: PageProps<"/preview">) {
   return (
@@ -41,11 +41,7 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
         back={{ href: browseHref(parentDir(path)), label: "Back to folder" }}
         actions={
           <>
-            {(kind === "pdf" || kind === "image") && (
-              <Link href={`/tools?path=${encodeURIComponent(path)}`} aria-label="Compress or convert" title="Compress or convert" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-muted-foreground")}>
-                <SlidersHorizontal className="size-5" />
-              </Link>
-            )}
+            {(kind === "pdf" || kind === "image") && <ToolsDialog path={path} />}
             <DownloadLink path={path} className={cn(buttonVariants(), "ml-1")}>
               <Download />
               Download
