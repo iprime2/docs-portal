@@ -13,6 +13,7 @@ import { getSnapshot, type Snapshot } from "@/lib/github";
 import { browseHref, parentDir, previewHref, searchHref } from "@/lib/links";
 import { isSafePath } from "@/lib/paths";
 import { baseName, countFolders, folderExists, formatSize, listFolder, searchFiles, subfolderStats, type RepoFile } from "@/lib/tree";
+import { contentCandidates } from "@/lib/content-search";
 import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
@@ -21,6 +22,7 @@ import { PinButton } from "./pin-button";
 import { PinnedFolders } from "./pinned-folders";
 import { RecentFiles } from "./recent-files";
 import { SearchShortcut } from "./search-shortcut";
+import { ContentSearch } from "./content-search";
 import { ZipButton } from "./zip-button";
 
 const RESULT_LIMIT = 100;
@@ -253,6 +255,7 @@ function Contents({ files, dir, listing }: { files: RepoFile[]; dir: string; lis
 }
 
 function Results({ all, files, query, type }: { all: RepoFile[]; files: RepoFile[]; query: string; type: FilterGroup | null }) {
+  const candidates = query ? contentCandidates(all, files.map((f) => f.path), type) : [];
   const count = files.length === RESULT_LIMIT ? `First ${RESULT_LIMIT} matches` : `${files.length} ${files.length === 1 ? "match" : "matches"}`;
   return (
     <div className="space-y-5">
@@ -269,6 +272,7 @@ function Results({ all, files, query, type }: { all: RepoFile[]; files: RepoFile
           {files.length === RESULT_LIMIT && <p className="mt-3 text-sm text-muted-foreground">Add a word to narrow them.</p>}
         </Section>
       )}
+      {query && candidates.length > 0 && <ContentSearch key={`${query} ${type}`} files={candidates} query={query} />}
     </div>
   );
 }
