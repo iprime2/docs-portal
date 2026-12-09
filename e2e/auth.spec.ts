@@ -69,3 +69,19 @@ test("the public sign-in page names nothing private and calls no other site", as
   const html = (await page.content()).toLowerCase();
   for (const name of ["papers/", "a.pdf", "scan.png"]) expect(html, name).not.toContain(name);
 });
+
+test("the app manifest and its icons load without a session, and name nothing private", async ({ request }) => {
+  const res = await request.get("/manifest.webmanifest", { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  const manifest = await res.json();
+  expect(manifest).toMatchObject({ name: "Docs", short_name: "Docs", start_url: "/browse", display: "standalone" });
+  const text = JSON.stringify(manifest).toLowerCase();
+  for (const name of ["papers/", "a.pdf", "scan.png"]) expect(text, name).not.toContain(name);
+  for (const icon of manifest.icons as { src: string }[]) {
+    const img = await request.get(icon.src, { maxRedirects: 0 });
+    expect(img.status(), icon.src).toBe(200);
+  }
+  const page = await request.get("/browse", { maxRedirects: 0 });
+  expect(page.status()).toBe(307);
+  expect(page.headers()["location"]).toContain("/signin?");
+});
