@@ -104,3 +104,20 @@ test("compresses a PDF under a size limit", async ({ page }) => {
   expect(file.bytes.length).toBeLessThanOrEqual(100 * 1024);
   expect(await pageCount(file.bytes)).toBe(2);
 });
+
+test("compresses the open file in a dialog, staying on the preview page", async ({ page }) => {
+  await serve(page, png);
+  await page.goto("/preview?path=papers%2Fscan.png");
+  await page.getByRole("button", { name: "Compress or convert" }).click();
+  const dialog = page.getByRole("dialog", { name: "Compress or convert" });
+  await dialog.getByLabel("Size limit").selectOption({ label: "Under 100 KB" });
+  await dialog.getByRole("button", { name: "Convert image" }).click();
+  const file = await save(page, /^Save /);
+  expect(file.name).toBe("scan-small.jpg");
+  expect(file.bytes.length).toBeLessThanOrEqual(100 * 1024);
+  expect(page.url()).toContain("/preview?path=papers%2Fscan.png");
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("img")).toHaveAttribute("src", /^blob:/);
+});

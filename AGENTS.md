@@ -39,7 +39,7 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   GitHub's link), `app/api/health/route.ts` (uptime check, no session). `app/download-link.tsx` downloads
   through `fetch` and `lib/save.ts`, so GitHub's link never reaches the address bar or history.
   `lib/links.ts`, `lib/filetypes.ts`, `lib/tree.ts`, `lib/zip.ts` and `lib/save.ts` are safe for client code.
-- `app/tools/` (compress and convert, in the browser): `engine.ts` (canvas, pdf.js, loaded only there),
+- `app/tools/` (compress and convert, in the browser; also opened over a preview by `app/preview/tools-dialog.tsx`): `engine.ts` (canvas, pdf.js, loaded only there),
   `lib/convert.ts` (sizes, quality search, names) and `lib/pdf-writer.ts` (writes JPEG-page PDFs; no PDF
   library). Results are saved on the device; nothing is written to the documents repository.
 - File bytes never pass through the app: the browser follows the download route's redirect to GitHub
