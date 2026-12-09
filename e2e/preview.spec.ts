@@ -38,6 +38,15 @@ test("shows text as text, never as markup", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined();
 });
 
+test("still previews on a wide screen when the file list cannot be loaded", async ({ page }) => {
+  // No GitHub here, so the side list of files is left out and the preview carries on alone.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await serveFile(page, "plain notes");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await expect(page.getByText("plain notes")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Files" })).toHaveCount(0);
+});
+
 test("explains a missing file", async ({ page }) => {
   await serveFile(page, "Not found", 404);
   await page.goto("/preview?path=papers%2Fgone.pdf");

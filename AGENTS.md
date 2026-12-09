@@ -35,10 +35,10 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   Geist Sans from the `geist` package. Shared pieces: `app/app-bar.tsx`, `app/file-badge.tsx` (type icons; the
   groups are in `lib/filetypes.ts`), `app/logo.tsx` (same drawing as `app/icon.svg`).
 - `app/browse/page.tsx` (home, folders, search by words and by `?type=` from `FILTERS`), `app/browse/zip-button.tsx` (folder zip, in the browser),
-  `app/preview/` (PDF, image and text preview, in the browser), `app/api/download/route.ts` (redirect to
+  `app/preview/` (PDF, image and text preview, in the browser; on wide screens `layout.tsx` adds `file-tree.tsx`, the folders beside the file), `app/api/download/route.ts` (redirect to
   GitHub's link), `app/api/health/route.ts` (uptime check, no session). `app/download-link.tsx` downloads
   through `fetch` and `lib/save.ts`, so GitHub's link never reaches the address bar or history.
-  `lib/links.ts`, `lib/filetypes.ts`, `lib/zip.ts` and `lib/save.ts` are safe for client code.
+  `lib/links.ts`, `lib/filetypes.ts`, `lib/tree.ts`, `lib/zip.ts` and `lib/save.ts` are safe for client code.
 - `app/tools/` (compress and convert, in the browser): `engine.ts` (canvas, pdf.js, loaded only there),
   `lib/convert.ts` (sizes, quality search, names) and `lib/pdf-writer.ts` (writes JPEG-page PDFs; no PDF
   library). Results are saved on the device; nothing is written to the documents repository.
