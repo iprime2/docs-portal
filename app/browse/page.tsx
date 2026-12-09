@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
 import { extensionLabel, FileBadge, FolderBadge, groupIcon } from "../file-badge";
+import { RecentFiles } from "./recent-files";
 import { ZipButton } from "./zip-button";
 
 const RESULT_LIMIT = 100;
@@ -169,6 +170,7 @@ function Home({ files }: { files: RepoFile[] }) {
         <SearchForm large />
         <TypeFilters files={files} />
       </section>
+      <RecentFiles />
       <Contents files={files} dir="" listing={listing} />
     </div>
   );

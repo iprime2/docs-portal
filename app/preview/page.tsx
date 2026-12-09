@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
 import { Preview } from "./preview";
+import { RememberFile } from "./remember-file";
 import { ToolsDialog } from "./tools-dialog";
 
 export default function PreviewPage({ searchParams }: PageProps<"/preview">) {
@@ -34,6 +35,7 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <RememberFile path={path} />
       <AppBar
         title={name}
         back={{ href: browseHref(parentDir(path)), label: "Back to folder" }}
