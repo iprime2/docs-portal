@@ -103,6 +103,17 @@ describe("getSnapshot", () => {
     vi.stubEnv("GITHUB_TOKEN", "");
     await expect(getSnapshot()).rejects.toBeInstanceOf(GitHubError);
   });
+
+  it.each(["../x", "owner/..", "./x", "owner/.", "a/b/c", "owner"])(
+    "refuses the repository name %s before any request",
+    async (repo) => {
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      vi.stubEnv("DOCS_REPO", repo);
+      await expect(getSnapshot()).rejects.toBeInstanceOf(GitHubError);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("getDownloadUrl", () => {

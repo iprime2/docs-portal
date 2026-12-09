@@ -38,7 +38,8 @@ export function apiBase(override = process.env.GITHUB_API_URL): string {
 function config() {
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.DOCS_REPO;
-  if (!token || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new GitHubError(500);
+  // owner/name; "." or ".." would make the URL point at another API path
+  if (!token || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.split("/").some((p) => p === "." || p === "..")) throw new GitHubError(500);
   return { token, repo };
 }
 
