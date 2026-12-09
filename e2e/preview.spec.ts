@@ -24,6 +24,23 @@ test("shows an image", async ({ page }) => {
   expect(await page.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
 });
 
+test("zooms an image with the buttons and a double-click", async ({ page }) => {
+  await serveFile(page, PNG_1PX);
+  await page.goto("/preview?path=papers%2Fscan.png");
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  await expect(zoom.getByRole("button", { name: "Fit to screen" })).toHaveText("100%");
+  await zoom.getByRole("button", { name: "Zoom in" }).click();
+  await expect(zoom.getByRole("button", { name: "Fit to screen" })).toHaveText("150%");
+  await zoom.getByRole("button", { name: "Fit to screen" }).click();
+  await expect(zoom.getByRole("button", { name: "Fit to screen" })).toHaveText("100%");
+  await page.locator("img").dblclick();
+  await expect(zoom.getByRole("button", { name: "Fit to screen" })).toHaveText("250%");
+  await expect(page.locator("[data-zoomed]")).toHaveCount(1);
+  await page.locator("img").dblclick();
+  await expect(zoom.getByRole("button", { name: "Fit to screen" })).toHaveText("100%");
+  await expect(page.locator("[data-zoomed]")).toHaveCount(0);
+});
+
 test("shows a PDF in a frame", async ({ page }) => {
   await serveFile(page, PDF_MIN);
   await page.goto("/preview?path=papers%2Fform.pdf");

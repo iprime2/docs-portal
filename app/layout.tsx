@@ -5,6 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Docs",
   robots: { index: false, follow: false },
+  appleWebApp: { title: "Docs", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

@@ -7,6 +7,7 @@ import { downloadHref } from "@/lib/links";
 import { Maximize2 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ZoomImage } from "./zoom-image";
 
 type State =
   | { status: "loading" }
@@ -72,10 +73,7 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
     );
   }
   if (kind === "image") {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, not an optimisable remote image
-      <img src={state.url} alt="" className="mx-auto max-h-[80dvh] w-auto max-w-full rounded-xl border object-contain shadow-sm" />
-    );
+    return <ZoomImage key={state.url} src={state.url} />;
   }
   return (
     <>
