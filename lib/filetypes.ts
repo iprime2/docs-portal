@@ -1,4 +1,4 @@
-export type PreviewKind = "pdf" | "image" | "text";
+export type PreviewKind = "pdf" | "image" | "text" | "markdown" | "csv" | "tsv" | "docx" | "xlsx";
 
 const TYPES: Record<string, { kind: PreviewKind; mime: string }> = {
   pdf: { kind: "pdf", mime: "application/pdf" },
@@ -9,12 +9,21 @@ const TYPES: Record<string, { kind: PreviewKind; mime: string }> = {
   webp: { kind: "image", mime: "image/webp" },
   heic: { kind: "image", mime: "image/heic" }, // shows in Safari only; other browsers fall back to download
   txt: { kind: "text", mime: "text/plain" },
-  md: { kind: "text", mime: "text/plain" },
-  csv: { kind: "text", mime: "text/plain" },
+  md: { kind: "markdown", mime: "text/plain" },
+  csv: { kind: "csv", mime: "text/csv" },
+  tsv: { kind: "tsv", mime: "text/tab-separated-values" },
+  docx: { kind: "docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  xlsx: { kind: "xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
 };
+
+/** Kinds read as plain text (and searchable inside); the others are binary. */
+export const isTextKind = (kind: PreviewKind | null) => kind === "text" || kind === "markdown" || kind === "csv" || kind === "tsv";
 
 /** Text previews are cut off past this size. */
 export const TEXT_PREVIEW_LIMIT = 1024 * 1024;
+
+/** Word and Excel files larger than this are not previewed (they are unzipped in memory); download them. */
+export const OFFICE_PREVIEW_LIMIT = 10 * 1024 * 1024;
 
 export type FileGroup = "pdf" | "image" | "doc" | "sheet" | "archive" | "other";
 
@@ -22,7 +31,7 @@ const GROUPS: Record<string, FileGroup> = {
   pdf: "pdf",
   jpg: "image", jpeg: "image", png: "image", gif: "image", webp: "image", heic: "image",
   txt: "doc", md: "doc", doc: "doc", docx: "doc", rtf: "doc", odt: "doc", pages: "doc",
-  csv: "sheet", xls: "sheet", xlsx: "sheet", ods: "sheet", numbers: "sheet",
+  csv: "sheet", tsv: "sheet", xls: "sheet", xlsx: "sheet", ods: "sheet", numbers: "sheet",
   zip: "archive", rar: "archive", "7z": "archive", gz: "archive",
 };
 

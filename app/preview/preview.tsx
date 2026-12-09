@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { forgetRecent } from "@/lib/recent";
-import { TEXT_PREVIEW_LIMIT, type PreviewKind } from "@/lib/filetypes";
+import { parseCsv } from "@/lib/csv";
+import { isTextKind, OFFICE_PREVIEW_LIMIT, TEXT_PREVIEW_LIMIT, type PreviewKind } from "@/lib/filetypes";
 import { downloadHref } from "@/lib/links";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DocxView } from "./docx-view";
+import { MarkdownView } from "./markdown-view";
 import { PdfView } from "./pdf-view";
+import { TableView } from "./table-view";
 import { ZoomImage } from "./zoom-image";
 
 type State =
   | { status: "loading" }
-  | { status: "ready"; url?: string; blob?: Blob; text?: string; truncated?: boolean }
+  | { status: "ready"; url?: string; blob?: Blob; text?: string; view?: ReactNode; truncated?: boolean }
   | { status: "error"; message: string };
 
 /**
@@ -32,10 +36,25 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
       }
       if (!res.ok) throw new Error("Could not load the file. Try again.");
       const blob = await res.blob();
-      if (kind === "text") {
+      if (isTextKind(kind)) {
         const truncated = blob.size > TEXT_PREVIEW_LIMIT;
         const text = await blob.slice(0, TEXT_PREVIEW_LIMIT).text();
-        setState({ status: "ready", text, truncated });
+        setState({ status: "ready", text, truncated, view: await textView(kind, text) });
+      } else if (kind === "docx" || kind === "xlsx") {
+        if (blob.size > OFFICE_PREVIEW_LIMIT) throw new Error("This file is too large to preview. Download it instead.");
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const office = await import("./office"); // the unzip and XML reading load only for these files
+        const view =
+          kind === "docx" ? (
+            <DocxView blocks={office.parseDocx(bytes)} />
+          ) : (
+            <div className="flex flex-col gap-6">
+              {office.parseXlsx(bytes).map((sheet, i) => (
+                <TableView key={i} caption={sheet.name} rows={sheet.rows} more={sheet.more} />
+              ))}
+            </div>
+          );
+        if (!controller.signal.aborted) setState({ status: "ready", view });
       } else {
         const typed = new Blob([blob], { type: mime });
         url = URL.createObjectURL(typed);
@@ -62,12 +81,14 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
       </p>
     );
   }
-  if (kind === "text") {
+  if (state.view || kind === "text") {
     return (
       <>
-        <pre className="flex-1 overflow-auto rounded-xl border bg-card p-4 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap shadow-xs sm:p-6">
-          {state.text}
-        </pre>
+        {state.view ?? (
+          <pre className="flex-1 overflow-auto rounded-xl border bg-card p-4 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap shadow-xs sm:p-6">
+            {state.text}
+          </pre>
+        )}
         {state.truncated && <p className="mt-2 text-sm text-muted-foreground">Only the first 1 MB is shown. Download for the rest.</p>}
       </>
     );
@@ -76,4 +97,17 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
     return <ZoomImage key={state.url} src={state.url} />;
   }
   return <PdfView url={state.url!} blob={state.blob!} />;
+}
+
+/** Markdown and CSV shown formatted (marked loads only for Markdown); other text as it is. */
+async function textView(kind: PreviewKind, text: string): Promise<ReactNode> {
+  if (kind === "markdown") {
+    const { lexer } = await import("marked");
+    return <MarkdownView tokens={lexer(text)} />;
+  }
+  if (kind === "csv" || kind === "tsv") {
+    const { rows, more } = parseCsv(text, kind === "tsv" ? "\t" : ",");
+    return <TableView rows={rows} more={more} />;
+  }
+  return undefined;
 }
