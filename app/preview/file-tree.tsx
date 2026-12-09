@@ -11,7 +11,7 @@ import { ancestorFolders, buildTree, searchFiles, type RepoFile, type TreeNode }
 import { cn } from "@/lib/utils";
 import { groupIcon } from "../file-badge";
 
-const ROW = "flex h-8 w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm hover:bg-accent";
+const ROW = "flex h-11 w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm hover:bg-accent lg:h-8";
 const indent = (depth: number) => ({ paddingLeft: `${0.5 + depth * 0.875}rem` });
 
 /** The library's folders beside a previewed file, like a code review's file list: open folders, filter, jump. */
