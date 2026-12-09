@@ -2,6 +2,7 @@
 import { zipSync } from "fflate";
 import { findQuality, fitWithin, MAX_QUALITY, type ImageFormat } from "@/lib/convert";
 import { fitPage, jpegPdf, type JpegPage } from "@/lib/pdf-writer";
+import { loadPdfjs } from "@/lib/pdfjs";
 
 export type Progress = (done: number, total: number) => void;
 
@@ -82,22 +83,6 @@ export async function imagesToPdf(blobs: Blob[], quality: number, onProgress: Pr
     onProgress(i + 1, blobs.length);
   }
   return new Blob([jpegPdf(pages) as BlobPart], { type: "application/pdf" });
-}
-
-type PdfjsModule = typeof import("pdfjs-dist");
-let pdfjs: Promise<PdfjsModule> | undefined;
-
-/** pdf.js is loaded only when a PDF tool is used, with its worker from this site. */
-function loadPdfjs(): Promise<PdfjsModule> {
-  pdfjs ??= import("pdfjs-dist").then((m) => {
-    if (!m.GlobalWorkerOptions.workerPort) {
-      m.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), {
-        type: "module",
-      });
-    }
-    return m;
-  });
-  return pdfjs;
 }
 
 /** Renders every page to a high-quality JPEG ("master"), one page at a time to keep memory low. */

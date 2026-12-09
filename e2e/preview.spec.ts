@@ -46,6 +46,26 @@ test("shows a PDF in a frame", async ({ page }) => {
   await page.goto("/preview?path=papers%2Fform.pdf");
   await expect(page.locator("iframe[title='PDF preview']")).toHaveAttribute("src", /^blob:/);
   await expect(page.getByRole("link", { name: "Open full screen" })).toBeVisible();
+  // pdf.js finds no pages here, so there is no strip of thumbnails
+  await expect(page.getByRole("navigation", { name: "Pages" })).toHaveCount(0);
+});
+
+test("shows page thumbnails and jumps to a page", async ({ page, browser }) => {
+  // A made-up two-page PDF, printed by the browser itself.
+  const maker = await browser.newPage();
+  await maker.setContent(`<h1>Page one</h1><p style="page-break-after:always">Made-up text.</p><h1>Page two</h1>`);
+  const pdf = await maker.pdf({ format: "A4" });
+  await maker.close();
+
+  await serveFile(page, pdf);
+  await page.goto("/preview?path=papers%2Fform.pdf");
+  const frame = page.locator("iframe[title='PDF preview']");
+  const first = page.getByRole("button", { name: "Page 1", exact: true });
+  await expect(first).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(frame).toHaveAttribute("src", /^blob:.*#page=2$/);
+  await expect(page.getByRole("button", { name: "Page 2", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(first).not.toHaveAttribute("aria-current");
 });
 
 test("shows text as text, never as markup", async ({ page }) => {
