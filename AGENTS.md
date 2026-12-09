@@ -26,7 +26,9 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
 - `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`), `github.ts`
   (tree snapshot, download link), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search).
 - `proxy.ts` is the first gate; every page and route handler checks the session again. `app/signin/` is the only
-  public page (sign-in and Auth.js's error page); `app/icon.svg` and `app/apple-icon.png` are public too. The
+  public page (sign-in and Auth.js's error page); `app/icon.svg`, `app/apple-icon.png`, `public/icon-192.png`,
+  `public/icon-512.png` and `app/manifest.ts` (`/manifest.webmanifest`, "Add to Home Screen" opens `/browse`
+  standalone; no service worker, nothing cached offline) are public too. The
   sign-in page says nothing about whose library it is or what is in it, and loads nothing from other sites (e2e).
 - UI: shadcn/ui ("new-york", neutral), its source owned in `components/ui/` (only what is used; changed from
   upstream: 44 px button sizes and no `asChild`, so no Radix). Style a link as a button with `buttonVariants()`.
