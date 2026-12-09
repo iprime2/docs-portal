@@ -20,6 +20,7 @@ import { extensionLabel, FileBadge, FolderBadge, groupIcon } from "../file-badge
 import { PinButton } from "./pin-button";
 import { PinnedFolders } from "./pinned-folders";
 import { RecentFiles } from "./recent-files";
+import { SearchShortcut } from "./search-shortcut";
 import { ZipButton } from "./zip-button";
 
 const RESULT_LIMIT = 100;
@@ -93,8 +94,16 @@ function SearchForm({ query = "", type = null, large = false }: { query?: string
         placeholder="Search all files"
         aria-label="Search all files"
         enterKeyHint="search"
-        className={cn("bg-background pl-11 dark:bg-input/30", large ? "h-12 rounded-xl text-base shadow-sm md:text-base" : "h-11 rounded-lg")}
+        aria-keyshortcuts="/"
+        className={cn("peer bg-background pl-11 dark:bg-input/30", large ? "h-12 rounded-xl text-base shadow-sm md:text-base" : "h-11 rounded-lg")}
       />
+      <kbd
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-xs text-muted-foreground pointer-fine:inline peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+      >
+        /
+      </kbd>
+      <SearchShortcut />
       {type && <input type="hidden" name="type" value={type} />}
     </form>
   );
