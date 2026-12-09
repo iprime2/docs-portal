@@ -15,6 +15,7 @@ import { DownloadLink } from "../download-link";
 import { CopyLinkButton } from "./copy-link-button";
 import { FileStepper } from "./file-stepper";
 import { MoreMenu } from "./more-menu";
+import { PinFileButton } from "./pin-file-button";
 import { Preview } from "./preview";
 import { PrintButton } from "./print-button";
 import { RememberFile } from "./remember-file";
@@ -56,6 +57,7 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
         actions={
           <>
             <MoreMenu>
+              <PinFileButton path={path} />
               <ShareButton path={path} mime={mime} />
               {printable && <PrintButton path={path} mime={mime} />}
               <CopyLinkButton path={path} />

@@ -131,7 +131,7 @@ test("folds the actions into a More menu on a phone", async ({ browser }) => {
   expect(title!.width).toBeGreaterThan(200);
 
   await more.click();
-  for (const name of ["Share", "Print", "Copy link to this file", "Compress or convert"]) {
+  for (const name of ["Pin to home", "Share", "Print", "Copy link to this file", "Compress or convert"]) {
     await expect(page.getByRole("button", { name })).toBeVisible();
   }
   await page.keyboard.press("Escape");
