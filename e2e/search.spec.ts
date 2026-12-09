@@ -11,8 +11,11 @@ test('"/" focuses search and Esc leaves it', async ({ page }) => {
   await page.goto("/browse?q=notes");
   const box = page.getByRole("searchbox", { name: "Search all files" });
   await page.locator("body").click();
-  await page.keyboard.press("/");
-  await expect(box).toBeFocused();
+  // The shortcut works once the page's scripts have loaded; a "/" pressed before that does nothing.
+  await expect(async () => {
+    await page.keyboard.press("/");
+    await expect(box).toBeFocused({ timeout: 500 });
+  }).toPass();
   await expect(box).toHaveValue("notes"); // the "/" is not typed into it
   await page.keyboard.press("Escape");
   await expect(box).not.toBeFocused();
