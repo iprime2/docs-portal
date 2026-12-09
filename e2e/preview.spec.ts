@@ -49,6 +49,30 @@ test("still previews when the file list cannot be loaded", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Files" })).toHaveCount(0);
 });
 
+test("remembers opened files on this device, newest first, and forgets a missing one", async ({ page }) => {
+  const recent = () => page.evaluate(() => JSON.parse(localStorage.getItem("recent-files") ?? "[]"));
+  await serveFile(page, "plain notes");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await expect(page.getByText("plain notes")).toBeVisible();
+  await page.goto("/preview?path=papers%2Fother.txt");
+  await expect(page.getByText("plain notes")).toBeVisible();
+  expect(await recent()).toEqual(["papers/other.txt", "papers/notes.txt"]);
+
+  await page.unroute("**/api/download?*");
+  await serveFile(page, "Not found", 404);
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await expect(page.getByText("no longer in the repository")).toBeVisible();
+  expect(await recent()).toEqual(["papers/other.txt"]);
+});
+
+test("signing out clears the recent files", async ({ page }) => {
+  await page.goto("/tools");
+  await page.evaluate(() => localStorage.setItem("recent-files", JSON.stringify(["papers/notes.txt"])));
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL(/\/signin/);
+  expect(await page.evaluate(() => localStorage.getItem("recent-files"))).toBeNull();
+});
+
 test("explains a missing file", async ({ page }) => {
   await serveFile(page, "Not found", 404);
   await page.goto("/preview?path=papers%2Fgone.pdf");

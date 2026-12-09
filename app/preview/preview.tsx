@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { forgetRecent } from "@/lib/recent";
 import { TEXT_PREVIEW_LIMIT, type PreviewKind } from "@/lib/filetypes";
 import { downloadHref } from "@/lib/links";
 import { Maximize2 } from "lucide-react";
@@ -25,7 +26,10 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
     (async () => {
       const res = await fetch(downloadHref(path), { signal: controller.signal });
       if (res.status === 401) throw new Error("Your session ended. Reload the page to sign in again.");
-      if (res.status === 404) throw new Error("This file is no longer in the repository.");
+      if (res.status === 404) {
+        forgetRecent(path);
+        throw new Error("This file is no longer in the repository.");
+      }
       if (!res.ok) throw new Error("Could not load the file. Try again.");
       const blob = await res.blob();
       if (kind === "text") {
