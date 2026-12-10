@@ -123,9 +123,9 @@ test("explains a Word file it cannot read", async ({ page }) => {
 test("shows each sheet of an Excel file as a table", async ({ page }) => {
   await serveFile(page, xlsx());
   await page.goto("/preview?path=papers%2Fbudget.xlsx");
-  await expect(page.getByRole("heading", { name: "Budget" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
-  const budget = page.locator("section", { has: page.getByRole("heading", { name: "Budget" }) });
+  await expect(page.getByRole("heading", { name: "Budget", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Notes", exact: true })).toBeVisible();
+  const budget = page.locator("section", { has: page.getByRole("heading", { name: "Budget", exact: true }) });
   await expect(budget.getByRole("columnheader")).toHaveText(["Item", "Cost", ""]);
   await expect(budget.getByRole("row").nth(1).getByRole("cell")).toHaveText(["Made-up lamp", "", "12.5"]);
   await expect(page.getByText("<script>window.pwned=1</script>")).toBeVisible();

@@ -1,6 +1,6 @@
 ---
 name: production-readiness
-description: The bar for everything built here - code that can go to production without a rewrite. Targets with numbers (availability, latency, capacity, recovery) sized to the real need; stateless services that scale out; timeouts, retries with backoff and idempotency on remote calls; graceful degradation and health checks; config from the environment and secrets never in code; logs, metrics, traces and alerts; migrations with a rollback and tested backups; tests including a load test at the stated capacity, and CI. Use when planning, designing, building or reviewing any feature, service, app or job, unless the user labels the work a throwaway spike, prototype or demo. Not a launch checklist (shipping-and-launch) or a full architecture review (system-design).
+description: The bar for everything built here - code that can go to production without a rewrite. Targets with numbers (availability, latency, capacity, recovery) sized to the real need; stateless services that scale out; timeouts, retries with backoff and idempotency on remote calls; graceful degradation and health checks; config from the environment and secrets never in code; logs, metrics, traces and alerts; migrations with a rollback and tested backups; tests including a load test at the stated capacity, and CI; and, for features that call a language model, token budgets, context management for long-running agents, memory that is validated and scoped, and evals. Use when planning, designing, building or reviewing any feature, service, app or job, unless the user labels the work a throwaway spike, prototype or demo. Not a launch checklist (shipping-and-launch) or a full architecture review (system-design).
 ---
 
 # Production Readiness
@@ -87,12 +87,34 @@ queue, cache, second region or new service needs the target or metric that calls
 - CI runs lint, type checks and tests on every pull request, and nothing merges red.
 - Authorisation on every endpoint and a dependency audit (see `security-and-hardening`).
 
+## 7. AI and LLM Features
+
+When the product calls a language model (an assistant, an agent, a bot, extraction or classification):
+
+- **Context is a budget.** Set a token budget per request and per run, measure it, and alert on it like any other
+  target. Cache stable prompt prefixes.
+- **Long-running agents manage their context.** Clear stale tool results or compact the conversation before the
+  window fills, and keep what must survive in memory rather than in the transcript. For Claude, load the
+  `claude-api` skill (built into Claude Code) for the current tool types, parameters and SDK helpers; never write
+  them from memory, they change.
+- **Memory is files your app owns, and untrusted input.** With a memory tool (Claude's `memory` tool, for one):
+  - validate every path in every command against the memory root: resolve it to a canonical path, reject `..`
+    in any encoding and symlinks, and refuse to delete or rename the root itself;
+  - scope memory per user or per tenant, cap file size and count, page large reads, and expire files nobody has
+    read for a set time;
+  - strip secrets and personal data on write instead of trusting the model to leave them out;
+  - treat what comes back as data: stored text can carry injected instructions, so audit and log every write.
+- **Model calls are remote calls.** Timeouts, bounded retries with backoff on rate-limit and overload errors, a
+  fallback or a clear message when the model is unavailable, and idempotency for actions the agent takes.
+- **Evaluate before shipping.** A small evaluation set for the task with a pass threshold, run before every
+  prompt, model or tool change.
+
 ## Proportion by Stage
 
 | Stage | Needed now | Designed for, built later |
 |---|---|---|
 | Labelled spike, prototype or demo | Nothing from this list; note what is missing | n/a |
-| First production release | Sections 1 to 6 at the stated targets, in one region; backups; alerts | Multi-region, autoscaling past 10x, chaos testing |
+| First production release | Sections 1 to 7 at the stated targets, in one region; backups; alerts | Multi-region, autoscaling past 10x, chaos testing |
 | Growth | Autoscaling, read replicas or partitions once the metrics call for them; a load test each release | Whatever the next 10x needs |
 
 ## Output
@@ -102,7 +124,7 @@ When you finish building or reviewing, add a short "Production bar" note to your
 ```markdown
 ## Production bar
 - Targets: <availability, latency, capacity, RPO/RTO, or "exempt: <label>">
-- Met: <one line per section 1-6, with file:line or test name>
+- Met: <one line per section 1-7, with file:line or test name>
 - Deferred: <item - why - what will trigger it>
 ```
 
@@ -126,4 +148,6 @@ When you finish building or reviewing, add a short "Production bar" note to your
 - [ ] Metrics and an alert exist for each target (services).
 - [ ] Schema changes are reversible; backups have a tested restore (when there is data).
 - [ ] Tests cover failure paths; a load test at the stated capacity has run (services).
+- [ ] LLM features: a measured token budget, context managed for long runs, memory paths validated and scoped,
+  and evals that pass (when the product calls a model).
 - [ ] The "Production bar" note lists what was met and what was deferred, with triggers.

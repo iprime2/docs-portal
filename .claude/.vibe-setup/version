@@ -1,3 +1,3 @@
 # The vibe-setup commit this toolkit was installed from. Written by bootstrap.sh, read by session-start.sh.
-VIBE_SETUP_COMMIT="794a70a5d4e87bd821963469a07be64d5d942b6c"
-VIBE_SETUP_INSTALLED="2026-12-02"
+VIBE_SETUP_COMMIT="dd7d047c968db7a87e9eb05f05ceed9e198ed595"
+VIBE_SETUP_INSTALLED="2026-12-10"
