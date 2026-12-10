@@ -82,9 +82,19 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
 
 ## Toolkit
 The Claude Code toolkit in `.claude/` comes from `iprime2/vibe-setup` (project scope, packs
-`roles,memory,security,product`), with four skills tailored for this project. In a new cloud session, run
-`bash <vibe-setup clone>/session-start.sh` from the repo root. Do not re-run `bootstrap.sh` here without
-saving or re-applying that tailoring: it would overwrite the four tailored skills, and it stops and says so.
+`roles,memory,security,product,pm-lite`), with four skills tailored for this project; the `docs-portal` profile
+in vibe-setup holds them. In a new cloud session, run `bash <vibe-setup clone>/session-start.sh` from the repo
+root. Refresh with `bootstrap.sh --scope project --profile docs-portal`; without the profile it would overwrite
+the four tailored skills, and it stops and says so.
+
+## Working as PM (pm-lite)
+- The session that talks with the owner is the PM (`.claude/skills/pm-lite/SKILL.md`): it plans, shows the task
+  list, and briefs one builder subagent per task (`junior-dev`, `mid-dev`, `senior-dev`, `lead-dev`). No review
+  gate; the PM offers `/tiered-review` for security-sensitive changes, and it runs only on the owner's yes.
+- **Builder writes:** when the owner approves a task list in the session, or says "build it", each builder may
+  commit on its own `feat/<task>-<name>` branch, push that branch and open a PR. It never pushes to `main` and
+  never merges; merges happen only on the owner's word.
+- Before a builder pushes, it runs `npm run lint`, `npm run typecheck` and `npm test`; CI runs all five checks.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
