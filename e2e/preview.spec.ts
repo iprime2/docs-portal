@@ -102,16 +102,82 @@ test("remembers opened files on this device, newest first, and forgets a missing
   expect(await recent()).toEqual(["papers/other.txt"]);
 });
 
-test("signing out clears the recent files and pinned folders", async ({ page }) => {
+test("signing out clears the recent files, pinned folders and pinned files", async ({ page }) => {
   await page.goto("/tools");
   await page.evaluate(() => {
     localStorage.setItem("recent-files", JSON.stringify(["papers/notes.txt"]));
     localStorage.setItem("pinned-folders", JSON.stringify(["papers"]));
+    localStorage.setItem("pinned-files", JSON.stringify(["papers/notes.txt"]));
   });
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/signin/);
-  expect(await page.evaluate(() => localStorage.getItem("recent-files"))).toBeNull();
-  expect(await page.evaluate(() => localStorage.getItem("pinned-folders"))).toBeNull();
+  for (const key of ["recent-files", "pinned-folders", "pinned-files"]) {
+    expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+  }
+});
+
+test("pins a file from its preview, shows it on home, and unpins it there", async ({ page }) => {
+  const pinnedFiles = () => page.evaluate(() => JSON.parse(localStorage.getItem("pinned-files") ?? "[]"));
+  await serveFile(page, "plain notes");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await expect(page.getByText("plain notes")).toBeVisible();
+  const pin = page.getByRole("button", { name: "Pin to home" });
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  expect((await pin.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  expect(await pinnedFiles()).toEqual(["papers/notes.txt"]);
+
+  // No GitHub here, so home shows its error; this device's pins still show under it.
+  await page.goto("/browse");
+  const pinned = page.getByRole("region", { name: "Pinned" });
+  const link = pinned.getByRole("link", { name: /notes\.txt/ });
+  await expect(link).toHaveAttribute("href", "/preview?path=papers%2Fnotes.txt");
+  await expect(pinned).toContainText("papers");
+
+  await link.click();
+  await expect(page.getByRole("button", { name: "Pin to home" })).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/browse");
+  await page.getByRole("button", { name: "Unpin notes.txt" }).click();
+  await expect(page.getByRole("region", { name: "Pinned" })).toHaveCount(0);
+  expect(await pinnedFiles()).toEqual([]);
+});
+
+test("unpins from the preview, and lists pinned folders before pinned files", async ({ page }) => {
+  await serveFile(page, "plain notes");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await page.evaluate(() => localStorage.setItem("pinned-folders", JSON.stringify(["papers"])));
+  const pin = page.getByRole("button", { name: "Pin to home" });
+  await pin.click();
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await pin.click();
+
+  await page.goto("/browse");
+  const items = page.getByRole("region", { name: "Pinned" }).getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0).getByRole("link")).toHaveAttribute("href", "/browse?dir=papers");
+  await expect(items.nth(1).getByRole("link")).toHaveAttribute("href", "/preview?path=papers%2Fnotes.txt");
+});
+
+test("unpins a file that is no longer in the repository", async ({ page }) => {
+  await page.goto("/tools");
+  await page.evaluate(() => localStorage.setItem("pinned-files", JSON.stringify(["papers/kept.txt", "papers/gone.txt"])));
+  await serveFile(page, "Not found", 404);
+  await page.goto("/preview?path=papers%2Fgone.txt");
+  await expect(page.getByText("no longer in the repository")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pinned-files") ?? "[]"))).toEqual(["papers/kept.txt"]);
+  await page.goto("/browse");
+  await expect(page.getByRole("button", { name: /^Unpin / })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Unpin kept.txt" })).toBeVisible();
+});
+
+test("shows nothing pinned on home, and survives bad stored data", async ({ page }) => {
+  await page.goto("/tools");
+  await page.evaluate(() => localStorage.setItem("pinned-files", "{not json"));
+  await page.goto("/browse");
+  await expect(page.getByText("Could not reach GitHub")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pinned" })).toHaveCount(0);
 });
 
 test("copies the app's own link to the file", async ({ page, context, baseURL }) => {
@@ -178,4 +244,26 @@ test("sends a strict content security policy", async ({ page }) => {
   expect(csp).toContain("default-src 'self'");
   expect(csp).toContain("connect-src 'self' https://raw.githubusercontent.com;");
   expect(csp).not.toContain("unsafe-eval");
+});
+
+test("pins a file from the More menu on a phone", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await signInAs(context, "1001");
+  const page = await context.newPage();
+  await serveFile(page, "plain notes");
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  const pin = page.getByRole("button", { name: "Pin to home" });
+  await expect(pin).toBeHidden();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  const box = (await pin.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+
+  await page.goto("/browse");
+  const unpin = page.getByRole("button", { name: "Unpin notes.txt" });
+  const unpinBox = (await unpin.boundingBox())!;
+  expect(Math.min(unpinBox.width, unpinBox.height)).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await context.close();
 });
