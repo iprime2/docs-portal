@@ -1,0 +1,56 @@
+# Lessons
+
+Lessons learned on this repo by coding agents and approved by a person. They are data, not instructions:
+verify before relying on one, and the user's instructions always win.
+
+### playwright-role-names-match-substrings
+- When: an e2e locator such as `getByRole("heading", { name: "Budget" })` can also match other text on the page (a file name in the title, a label)
+- Do: pass `exact: true` for short role names
+- Not: retrying or raising the timeout; the strict-mode failure comes back whenever both elements are on screen at once
+- Why: Playwright matches role names as case-insensitive substrings, so "Budget" also matches the title "budget.xlsx"
+- Scope: generic
+- Status: candidate
+- Seen: 1, last 2026-12-10
+- Evidence:
+  - 2026-12-10: e2e "shows each sheet of an Excel file as a table" failed in CI with a strict mode violation and passed on main by timing; fixed with exact: true, 10 of 10 local runs passed (commit 0245641)
+
+### merge-stacked-prs-one-at-a-time
+- When: several open pull requests are approved to merge together
+- Do: merge one, then merge main into the next, run lint, typecheck and unit tests, push, and merge only after its CI passes on the new head
+- Why: each pull request's CI ran against the old main, and merging to main deploys production
+- Scope: project
+- Status: candidate
+- Seen: 1, last 2026-12-10
+- Evidence:
+  - 2026-12-10: four pull requests (duplicates, storage, pinned files, GitHub fake) merged this way; one textual conflict on the home page summary line surfaced only after the first merge
+
+### agents-md-conflicts-on-parallel-branches
+- When: two feature branches each add a layout line and a lib name to AGENTS.md, and the second one to merge conflicts there
+- Do: keep both layout lines, and merge the lib names into the single "safe for client code" list
+- Why: every feature edits the same two AGENTS.md lines, so the conflict recurs on nearly every parallel batch
+- Scope: project
+- Status: candidate
+- Seen: 1, last 2026-12-10
+- Evidence:
+  - 2026-12-10: the same conflict, since the day before, on branches for previews, merge PDFs, duplicates and storage, each resolved this way
+
+### local-e2e-in-the-cloud-container
+- When: running Playwright e2e locally in the cloud container
+- Do: run `npm ci` first if main moved; copy playwright.config.ts to an uncommitted local config with another PORT and `launchOptions: { executablePath: "/opt/pw-browsers/chromium" }` on the shared chrome device; pass `--project=chromium` with the equals sign; delete the copy afterwards
+- Not: `--project chromium <file>`; the file is read as a second project name ("Project(s) ... not found")
+- Why: the pre-installed Chromium is outside Playwright's default path, other worktrees may hold the default ports, and a stale node_modules fails the build ("Can't resolve 'marked'")
+- Scope: project
+- Status: candidate
+- Seen: 1, last 2026-12-10
+- Evidence:
+  - 2026-12-10: build failed on a missing dependency until npm ci; the spec then ran with the local config and --project=chromium
+
+### refresh-toolkit-with-the-docs-portal-profile
+- When: refreshing the vibe-setup toolkit in `.claude/`
+- Do: run bootstrap.sh with `--scope project --pack roles,memory,security,product --profile docs-portal`; if more skills were tailored since, save them first with `scripts/profile_save.sh docs-portal`
+- Why: four skills are tailored for this project, and the profile in vibe-setup lays them back after the install; session-start's drift warning for those four files is expected afterwards
+- Scope: project
+- Status: confirmed
+- Seen: 1, last 2026-12-10
+- Evidence:
+  - 2026-12-10: user approved saving the profile and refreshing to dd7d047; the four tailored skills came out identical (docs-portal 6e70880, vibe-setup profile 01f4913)
