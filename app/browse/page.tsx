@@ -227,6 +227,14 @@ function Contents({ files, dir, listing, sort }: { files: RepoFile[]; dir: strin
                 .filter(Boolean)
                 .join(" · ")
             : `${plural(files.length, "file")} in ${plural(countFolders(files), "folder")} · ${formatSize(total)}`}
+          {!dir && (
+            <>
+              {" · "}
+              <Link href="/browse/duplicates" className="py-3 whitespace-nowrap underline-offset-4 hover:text-foreground hover:underline">
+                Duplicates
+              </Link>
+            </>
+          )}
         </p>
         <div className="flex shrink-0 items-start gap-2">
           {dir && <PinButton dir={dir} />}
