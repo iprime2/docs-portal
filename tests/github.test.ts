@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearChangesCache, clearSnapshotCache, getDownloadUrl, getRecentChanges, getSnapshot, GitHubError } from "@/lib/github";
+import { apiBase, clearChangesCache, clearSnapshotCache, getDownloadUrl, getRecentChanges, getSnapshot, GitHubError } from "@/lib/github";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -105,6 +105,17 @@ describe("getSnapshot", () => {
     vi.stubEnv("GITHUB_TOKEN", "");
     await expect(getSnapshot()).rejects.toBeInstanceOf(GitHubError);
   });
+
+  it.each(["../x", "owner/..", "./x", "owner/.", "a/b/c", "owner"])(
+    "refuses the repository name %s before any request",
+    async (repo) => {
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      vi.stubEnv("DOCS_REPO", repo);
+      await expect(getSnapshot()).rejects.toBeInstanceOf(GitHubError);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("getDownloadUrl", () => {
@@ -193,5 +204,73 @@ describe("getRecentChanges", () => {
     vi.stubGlobal("fetch", fetch);
     await expect(getRecentChanges("main")).rejects.toEqual(new GitHubError(502));
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("apiBase (GITHUB_API_URL, for tests only)", () => {
+  it.each([undefined, ""])("is GitHub's API when unset (%j)", (value) => {
+    expect(apiBase(value)).toBe("https://api.github.com");
+  });
+
+  it.each([
+    ["http://127.0.0.1:4010", "http://127.0.0.1:4010"],
+    ["http://localhost:4010", "http://localhost:4010"],
+    ["http://127.0.0.1", "http://127.0.0.1"],
+    ["http://LOCALHOST:9/some/path?q=1#x", "http://localhost:9"], // only the origin is kept
+  ])("accepts the loopback URL %j", (value, origin) => {
+    expect(apiBase(value)).toBe(origin);
+  });
+
+  it.each([
+    "https://evil.example",
+    "http://evil.example:4010",
+    "http://localhost.evil.example:4010",
+    "http://127.0.0.1.nip.io:4010",
+    "http://127.0.0.1@evil.example", // userinfo trick: the host is evil.example
+    "http://user:pass@127.0.0.1:4010",
+    "http://evil.example#@127.0.0.1",
+    "https://127.0.0.1:4010", // plain http only
+    "http://[::1]:4010",
+    "http://0.0.0.0:4010",
+    "http://10.0.0.1:4010",
+    "ftp://127.0.0.1",
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "127.0.0.1:4010",
+    "not a url",
+  ])("ignores %j and falls back to GitHub", (value) => {
+    expect(apiBase(value)).toBe("https://api.github.com");
+  });
+
+  it("never sends the token to a non-loopback override", async () => {
+    vi.stubEnv("GITHUB_API_URL", "https://evil.example");
+    const fetch = githubStub();
+    vi.stubGlobal("fetch", fetch);
+    await getSnapshot();
+    expect(fetch.mock.calls.map((c) => new URL(c[0]).origin)).toEqual(["https://api.github.com", "https://api.github.com"]);
+  });
+
+  it("sends every call to a loopback override", async () => {
+    vi.stubEnv("GITHUB_API_URL", "http://127.0.0.1:4010/");
+    const fetch = githubStub();
+    vi.stubGlobal("fetch", fetch);
+    await getSnapshot();
+    expect(fetch.mock.calls[0][0]).toBe("http://127.0.0.1:4010/repos/owner/repo/commits/HEAD");
+  });
+
+  it("accepts a download link on the fake's own origin only while the override is set", async () => {
+    const link = "http://127.0.0.1:4010/raw/a.pdf?token=t";
+    vi.stubGlobal("fetch", vi.fn(async () => respond({ type: "file", download_url: link })));
+    await expect(getDownloadUrl("a.pdf", COMMIT)).rejects.toEqual(new GitHubError(502));
+    vi.stubEnv("GITHUB_API_URL", "http://127.0.0.1:4010");
+    await expect(getDownloadUrl("a.pdf", COMMIT)).resolves.toBe(link);
+    vi.stubEnv("GITHUB_API_URL", "http://127.0.0.1:4011");
+    await expect(getDownloadUrl("a.pdf", COMMIT)).rejects.toEqual(new GitHubError(502));
+  });
+
+  it("still refuses other hosts while the override is set", async () => {
+    vi.stubEnv("GITHUB_API_URL", "http://127.0.0.1:4010");
+    vi.stubGlobal("fetch", vi.fn(async () => respond({ type: "file", download_url: "https://evil.example/x" })));
+    await expect(getDownloadUrl("a.pdf", COMMIT)).rejects.toEqual(new GitHubError(502));
   });
 });

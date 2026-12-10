@@ -1,7 +1,7 @@
 import { denyPatterns, makeDenyMatcher } from "./paths";
 import type { Commit, RepoFile } from "./tree";
 
-const API = "https://api.github.com";
+const GITHUB_API = "https://api.github.com";
 const TIMEOUT_MS = 10_000;
 const RETRY_DELAY_MS = 300;
 const SNAPSHOT_TTL_MS = 60_000;
@@ -19,10 +19,28 @@ export class GitHubError extends Error {
 /** `shas`: each listed file's git blob id (same id, same bytes), kept beside `files` so it is never sent to the browser. */
 export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, string> };
 
+const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
+
+/**
+ * GitHub's API, or for tests only a fake GitHub on this machine (GITHUB_API_URL). The token goes with every
+ * call, so only a plain-http loopback origin is accepted; anything else is ignored.
+ */
+export function apiBase(override = process.env.GITHUB_API_URL): string {
+  if (!override) return GITHUB_API;
+  try {
+    const url = new URL(override);
+    if (url.protocol === "http:" && LOOPBACK.has(url.hostname) && !url.username && !url.password) return url.origin;
+  } catch {
+    // not a URL: ignored
+  }
+  return GITHUB_API;
+}
+
 function config() {
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.DOCS_REPO;
-  if (!token || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new GitHubError(500);
+  // owner/name; "." or ".." would make the URL point at another API path
+  if (!token || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.split("/").some((p) => p === "." || p === "..")) throw new GitHubError(500);
   return { token, repo };
 }
 
@@ -32,7 +50,7 @@ async function gh(path: string, accept = "application/vnd.github+json", timeout 
   for (let attempt = 0; ; attempt++) {
     let res: Response | undefined;
     try {
-      res = await fetch(`${API}${path}`, {
+      res = await fetch(`${apiBase()}${path}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: accept, "X-GitHub-Api-Version": "2022-11-28" },
         cache: "no-store",
         signal: AbortSignal.timeout(timeout),
@@ -141,8 +159,9 @@ export async function getDownloadUrl(path: string, commit: string): Promise<stri
     download_url?: string | null;
   };
   const url = body.type === "file" && body.download_url ? new URL(body.download_url) : null;
-  if (!url || url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com") {
-    throw new GitHubError(502);
-  }
+  const api = apiBase();
+  const fromGitHub = url?.protocol === "https:" && url.hostname === "raw.githubusercontent.com";
+  const fromFake = api !== GITHUB_API && url?.origin === api; // tests only: the fake serves the bytes too
+  if (!url || !(fromGitHub || fromFake)) throw new GitHubError(502);
   return url.toString();
 }
