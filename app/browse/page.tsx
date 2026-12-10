@@ -221,6 +221,10 @@ function Contents({ files, dir, listing, sort }: { files: RepoFile[]; dir: strin
           {!dir && (
             <>
               {" · "}
+              <Link href="/browse/duplicates" className="py-3 whitespace-nowrap underline-offset-4 hover:text-foreground hover:underline">
+                Duplicates
+              </Link>
+              {" · "}
               <Link href="/storage" className="py-3 whitespace-nowrap underline-offset-4 hover:text-foreground hover:underline">
                 Storage
               </Link>
