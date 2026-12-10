@@ -19,7 +19,7 @@ import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
 import { extensionLabel, FileBadge, FolderBadge, groupIcon } from "../file-badge";
 import { PinButton } from "./pin-button";
-import { PinnedFolders } from "./pinned-folders";
+import { Pinned } from "./pinned";
 import { RecentFiles } from "./recent-files";
 import { RecentlyChanged } from "./recently-changed";
 import { SearchShortcut } from "./search-shortcut";
@@ -74,7 +74,16 @@ async function Browse({ searchParams }: Pick<PageProps<"/browse">, "searchParams
       </AppBar>
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-16 sm:pt-8">
         {!snapshot ? (
-          <Notice role="alert" icon={<TriangleAlert />} title="Could not reach GitHub" text="Try again in a minute." />
+          <div className="space-y-8 sm:space-y-10">
+            <Notice role="alert" icon={<TriangleAlert />} title="Could not reach GitHub" text="Try again in a minute." />
+            {/* this device's own lists still show, so the owner sees what they pinned */}
+            {home && (
+              <>
+                <Pinned />
+                <RecentFiles />
+              </>
+            )}
+          </div>
         ) : searching ? (
           <Results all={snapshot.files} files={searchFiles(snapshot.files, query, RESULT_LIMIT, type)} query={query} type={type} />
         ) : home ? (
@@ -186,7 +195,7 @@ function Home({ snapshot, sort }: { snapshot: Snapshot; sort: Sort }) {
         <SearchForm large />
         <TypeFilters files={files} />
       </section>
-      <PinnedFolders />
+      <Pinned />
       <RecentFiles />
       <Suspense fallback={null}>
         <RecentlyChanged snapshot={snapshot} />

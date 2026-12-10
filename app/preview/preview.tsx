@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { forgetPinnedFile } from "@/lib/pins";
 import { forgetRecent } from "@/lib/recent";
 import { parseCsv } from "@/lib/csv";
 import { isTextKind, OFFICE_PREVIEW_LIMIT, TEXT_PREVIEW_LIMIT, type PreviewKind } from "@/lib/filetypes";
@@ -32,6 +33,7 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
       if (res.status === 401) throw new Error("Your session ended. Reload the page to sign in again.");
       if (res.status === 404) {
         forgetRecent(path);
+        forgetPinnedFile(path);
         throw new Error("This file is no longer in the repository.");
       }
       if (!res.ok) throw new Error("Could not load the file. Try again.");
