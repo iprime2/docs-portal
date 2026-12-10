@@ -19,7 +19,12 @@ export function extensionLabel(name: string): string {
 
 /** A tinted icon tile per kind of file, so types can be told apart at a glance. */
 export function FileBadge({ name, className }: { name: string; className?: string }) {
-  const { icon: Icon, tint } = STYLE[fileGroup(name)];
+  return <GroupBadge group={fileGroup(name)} className={className} />;
+}
+
+/** The same tile for a whole type of file. */
+export function GroupBadge({ group, className }: { group: FileGroup; className?: string }) {
+  const { icon: Icon, tint } = STYLE[group];
   return (
     <span aria-hidden className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", tint, className)}>
       <Icon className="size-5" strokeWidth={1.75} />
