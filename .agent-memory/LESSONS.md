@@ -47,10 +47,12 @@ verify before relying on one, and the user's instructions always win.
 
 ### refresh-toolkit-with-the-docs-portal-profile
 - When: refreshing the vibe-setup toolkit in `.claude/`
-- Do: run bootstrap.sh with `--scope project --pack roles,memory,security,product --profile docs-portal`; if more skills were tailored since, save them first with `scripts/profile_save.sh docs-portal`
+- Do: run bootstrap.sh with `--scope project --profile docs-portal` from merged vibe-setup main (the profile adds its packs, now `roles memory security product pm-lite`); if more skills were tailored since, save them first with `scripts/profile_save.sh docs-portal`; afterwards remove `.claude/settings.json.graphify-bak` if `cmp` shows it identical to settings.json
+- Not: installing from an unmerged vibe-setup branch; the version file would record a commit that is not on main and session-start would report it behind
 - Why: four skills are tailored for this project, and the profile in vibe-setup lays them back after the install; session-start's drift warning for those four files is expected afterwards
 - Scope: project
 - Status: confirmed
-- Seen: 1, last 2026-12-10
+- Seen: 2, last 2026-12-10
 - Evidence:
   - 2026-12-10: user approved saving the profile and refreshing to dd7d047; the four tailored skills came out identical (docs-portal 6e70880, vibe-setup profile 01f4913)
+  - 2026-12-10: pm-lite installed with --profile alone after vibe-setup #48 merged; graphify left an identical backup again (docs-portal 0c8704f)
