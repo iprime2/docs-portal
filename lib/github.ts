@@ -16,7 +16,8 @@ export class GitHubError extends Error {
   }
 }
 
-export type Snapshot = { commit: string; files: RepoFile[] };
+/** `shas`: each listed file's git blob id (same id, same bytes), kept beside `files` so it is never sent to the browser. */
+export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, string> };
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 
@@ -69,16 +70,16 @@ async function loadSnapshot(): Promise<Snapshot> {
   const commit = (await (await gh(`/repos/${repo}/commits/HEAD`, "application/vnd.github.sha")).text()).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new GitHubError(502);
   const body = (await (await gh(`/repos/${repo}/git/trees/${commit}?recursive=1`)).json()) as {
-    tree: { path: string; type: string; mode: string; size?: number }[];
+    tree: { path: string; type: string; mode: string; size?: number; sha?: string }[];
     truncated: boolean;
   };
   if (body.truncated) console.warn("repository tree truncated by GitHub; some files are not listed");
   const denied = makeDenyMatcher(denyPatterns());
-  const files = body.tree
-    // regular files only: symlinks (120000) could point at a denied file, submodules are not files
-    .filter((e) => e.type === "blob" && (e.mode === "100644" || e.mode === "100755") && !denied(e.path))
-    .map((e) => ({ path: e.path, size: e.size ?? 0 }));
-  return { commit, files };
+  // regular files only: symlinks (120000) could point at a denied file, submodules are not files
+  const listed = body.tree.filter((e) => e.type === "blob" && (e.mode === "100644" || e.mode === "100755") && !denied(e.path));
+  const files = listed.map((e) => ({ path: e.path, size: e.size ?? 0 }));
+  const shas = new Map(listed.flatMap((e) => (typeof e.sha === "string" && /^[0-9a-f]{40}$/.test(e.sha) ? [[e.path, e.sha] as const] : [])));
+  return { commit, files, shas };
 }
 
 let cached: { at: number; value: Promise<Snapshot> } | undefined;

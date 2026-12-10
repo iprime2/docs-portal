@@ -8,12 +8,12 @@ const tree = {
   truncated: false,
   tree: [
     { path: "papers", type: "tree", mode: "040000" },
-    { path: "papers/report.pdf", type: "blob", mode: "100644", size: 100 },
-    { path: "papers/run.sh", type: "blob", mode: "100755", size: 5 },
-    { path: "papers/link.pdf", type: "blob", mode: "120000", size: 7 },
-    { path: ".env", type: "blob", mode: "100644", size: 3 },
-    { path: "vendor", type: "commit", mode: "160000" },
-    { path: "private/notes.txt", type: "blob", mode: "100644", size: 1 },
+    { path: "papers/report.pdf", type: "blob", mode: "100644", size: 100, sha: "1".repeat(40) },
+    { path: "papers/run.sh", type: "blob", mode: "100755", size: 5, sha: "not-a-sha" },
+    { path: "papers/link.pdf", type: "blob", mode: "120000", size: 7, sha: "3".repeat(40) },
+    { path: ".env", type: "blob", mode: "100644", size: 3, sha: "4".repeat(40) },
+    { path: "vendor", type: "commit", mode: "160000", sha: "5".repeat(40) },
+    { path: "private/notes.txt", type: "blob", mode: "100644", size: 1, sha: "1".repeat(40) },
   ],
 };
 
@@ -52,6 +52,8 @@ describe("getSnapshot", () => {
       { path: "papers/report.pdf", size: 100 },
       { path: "papers/run.sh", size: 5 },
     ]);
+    // blob ids of listed files only (a denied copy keeps its id out too); a malformed id is dropped
+    expect([...snap.shas]).toEqual([["papers/report.pdf", "1".repeat(40)]]);
     expect(fetch.mock.calls[1][0]).toBe(`https://api.github.com/repos/owner/repo/git/trees/${COMMIT}?recursive=1`);
     const init = fetch.mock.calls[0][1]!;
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
