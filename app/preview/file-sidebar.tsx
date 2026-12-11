@@ -26,7 +26,8 @@ export function FileSidebar({ files }: { files: RepoFile[] }) {
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col border-r bg-muted/30 lg:flex">
+      {/* under the bar: 56 px and its 1 px border */}
+      <aside className="sticky top-[57px] hidden h-[calc(100dvh-57px)] w-72 shrink-0 flex-col border-r bg-muted/30 lg:flex">
         <FileTree files={files} />
       </aside>
 

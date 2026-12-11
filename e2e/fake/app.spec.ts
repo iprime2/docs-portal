@@ -56,6 +56,35 @@ test.describe("signed in", () => {
     await expect(page.locator("main img")).toHaveJSProperty("naturalWidth", 1);
   });
 
+  test("the bar spans the page above the file list, and its logo goes home", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/preview?path=papers%2Fnotes.txt");
+    const bar = (await page.getByRole("banner").boundingBox())!;
+    expect(bar.x).toBe(0);
+    expect(bar.width).toBe(1280);
+    // the file list sits under the bar and fits the rest of the screen, so it scrolls on its own
+    const list = (await page.getByRole("complementary").boundingBox())!;
+    expect(Math.round(list.y)).toBe(Math.round(bar.y + bar.height));
+    expect(list.y + list.height).toBeLessThanOrEqual(720);
+
+    await page.getByRole("banner").getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL(/\/browse$/);
+    await expect(page.getByRole("region", { name: "Folders" })).toBeVisible();
+  });
+
+  test("on a phone the bar keeps the logo, the back arrow and a long file name in one row", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/preview?path=papers%2Fa%20made-up%20file%20name%20long%20enough%20to%20need%20cutting%20short.txt");
+    const bar = page.getByRole("banner");
+    const logo = (await bar.getByRole("link", { name: "Home", exact: true }).boundingBox())!;
+    const back = (await bar.getByRole("link", { name: "Back to folder" }).boundingBox())!;
+    expect(logo.x).toBeLessThan(back.x);
+    expect(logo.y).toBe(back.y);
+    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(57); // one 56 px row and its border
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await expect(page.getByRole("button", { name: "Files" })).toBeVisible();
+  });
+
   test("a file GitHub fails to serve shows the error", async ({ page }) => {
     await page.goto("/preview?path=papers%2Fbroken.txt");
     await expect(page.getByText("Could not load the file. Try again.")).toBeVisible();
