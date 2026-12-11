@@ -52,10 +52,13 @@ file, PDF and image previews, a folder as one zip, and later compress and conver
 | 4 | Security review (`security-audit`, scoped), failure-path tests, launch on Vercel (built: review fixes, CSP, health check, failure-path tests; launched) |
 | 5 | UI on shadcn/ui, landing page and home screen; a self-hosting guide so anyone can run their own copy (built) |
 | 6 | Open source; uptime check; security checks on every pull request (built: `uptime.yml`, `security.yml`, SECURITY.md) |
+| 7 | Everyday use after launch (built: sign-in on Auth.js v5; previews of Markdown, CSV/TSV, Word and Excel, PDF page thumbnails, image zoom; finding things: recent files, pinned folders and files, recently changed files, sort by size or type, the "/" shortcut, search inside small text files; file actions: copy link, share, print, previous or next file, compress and convert over a preview, merge into one PDF; library overview: storage page, duplicates page; phone app: installable manifest, folder sidebar and Files button, readable folder stats; tests: a fake GitHub for end-to-end tests, route and proxy integration tests) |
 
 Out of scope for now: sharing links with other people, uploads into the documents repository, an audit log. Each would be
 an "ask first" change (see `security-and-hardening`).
 
 ## Next step
-Nothing planned. The uptime check is built (`.github/workflows/uptime.yml`; README, "Operate it") and each owner
-turns it on with the `HEALTH_URL` secret. Ideas such as sharing links stay "ask first" changes (see above).
+Nothing planned: milestones 0 to 7 are built. What remains are the "ask first" ideas above (sharing links with
+other people, uploads into the documents repository, an audit log); each is the owner's decision. The uptime
+check is built (`.github/workflows/uptime.yml`; README, "Operate it") and each owner turns it on with the
+`HEALTH_URL` secret.
