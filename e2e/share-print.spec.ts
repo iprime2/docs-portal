@@ -130,7 +130,8 @@ test("folds the actions into a More menu on a phone", async ({ browser }) => {
   await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
   const title = await page.getByRole("heading").boundingBox();
-  expect(title!.width).toBeGreaterThan(200);
+  // the logo, back arrow, More and Download leave the name about 178 px; one more inline button would take 44
+  expect(title!.width).toBeGreaterThan(170);
 
   await more.click();
   for (const name of ["Pin to home", "Share", "Print", "Copy link to this file", "Compress or convert"]) {
