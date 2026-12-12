@@ -24,7 +24,7 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
 
 ## Layout and commands
 - `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`), `github.ts`
-  (tree snapshot with each file's blob sha kept server-side, download link, recent commits' files), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search).
+  (tree snapshot with each file's blob sha kept server-side, download link, recent commits' files), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search), `audit.ts` (server-only audit log: one JSON line per sign-in and download outcome, files only by a keyed `ref`).
 - `proxy.ts` is the first gate; every page and route handler checks the session again. `app/signin/` is the only
   public page (sign-in and Auth.js's error page); `app/icon.svg`, `app/apple-icon.png`, `public/icon-192.png`,
   `public/icon-512.png` and `app/manifest.ts` (`/manifest.webmanifest`, "Add to Home Screen" opens `/browse`

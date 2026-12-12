@@ -139,9 +139,36 @@ settings stay in Vercel. Glance at the new commits first.
   e2e tests check the 2 s on every pull request, against a fake GitHub on the same machine; only this check
   covers a real phone and network. If it is slow, look at Vercel → the project → Logs for slow or failing
   requests, and try again on Wi-Fi to tell your network from the site.
-- **Logs:** Vercel → the project → Logs. The app's own log lines hold only status codes. Vercel's request log
-  also records each request's URL, and file paths are in the URL (`?path=`), so keep log drains and third-party
-  log integrations off.
+- **Logs:** Vercel → the project → Logs. The app's own log lines hold only status codes, and the audit lines
+  below, which name a file only by a keyed hash. Vercel's request log also records each request's URL, and file
+  paths are in the URL (`?path=`), so keep log drains and third-party log integrations off.
+- **Audit log:** every sign-in, refused sign-in and download writes one line to those logs, such as
+  `{"audit":1,"event":"download","at":"2026-01-02T03:04:05.006Z","ref":"5d1e9b07c3a24f86"}`. To see them, open
+  Vercel → the project → Logs and search for `"audit":1`, or for one event's name. Vercel keeps logs only as long
+  as your plan does (a short time on the free plan; see Vercel's docs on log retention), and the app keeps no
+  other copy, no database and no backup: read it as recent activity, not an archive.
+
+  | Event | What happened |
+  |---|---|
+  | `signin` | You signed in. |
+  | `signin_refused` | A GitHub account finished GitHub's sign-in and was turned away; `login` is its public GitHub username. Your own username here means `ALLOWED_GITHUB_ID` is wrong (see Troubleshooting). |
+  | `download` | You opened a file's bytes: a download, a preview, share or print, compress or convert, each file of a folder zip, and each file read by "search inside files". |
+  | `download_refused` | The download route got a request without your session. The first gate answers those, so this should not appear: if it does, look at Vercel's request log around that time and update your copy. |
+  | `download_denied` | No path, an unsafe path (such as `..` or `//`), or a hidden or deny-listed file. |
+  | `download_missing` | A path that is not a listed file: renamed, deleted, or a guess. |
+  | `download_failed` | GitHub failed or did not answer; `status` is GitHub's HTTP status (504: no answer in time), or absent for an error in the app. |
+
+  **Which file is a `ref`?** The first 16 hex characters of an HMAC-SHA256 of the file's path, keyed from
+  `AUTH_SECRET`, so nobody without that secret can match a list of likely names to it. The same path always gives
+  the same ref until you rotate `AUTH_SECRET` (lines from before that need the old secret). To get the ref of a
+  path, on your own computer, paste the `AUTH_SECRET` your deployment uses (Vercel cannot show a Sensitive value
+  again: use your saved copy) at the first line's silent prompt, then run the second with the path exactly as in
+  your documents repository (case matters, no leading `/`), and search the logs for what it prints:
+
+  ```sh
+  read -rs AUTH_SECRET && export AUTH_SECRET
+  node -e 'const c=require("node:crypto"),k=c.createHmac("sha256",process.env.AUTH_SECRET).update("audit-ref").digest();console.log(c.createHmac("sha256",k).update(process.argv[1]).digest("hex").slice(0,16))' "Folder/file name.pdf"
+  ```
 - **Sign everyone out:** rotate `AUTH_SECRET` (or `NEXTAUTH_SECRET`, if that is the one set) in Vercel and redeploy; every session ends at once. If your
   GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app.
 - **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**.
