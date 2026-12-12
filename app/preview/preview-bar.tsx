@@ -2,10 +2,11 @@
 
 import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import { useMemo } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { mimeType, previewKind } from "@/lib/filetypes";
 import { browseHref, parentDir } from "@/lib/links";
-import { baseName } from "@/lib/tree";
+import { baseName, type RepoFile } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 import { AppBar } from "../app-bar";
 import { DownloadLink } from "../download-link";
@@ -17,12 +18,19 @@ import { ShareButton } from "./share-button";
 import { ToolsDialog } from "./tools-dialog";
 
 /**
- * The preview's bar, in the layout so it spans the page above the file list. It reads the file from the URL;
- * the page checks the path. Keyed by the path, so the actions start fresh for each file.
+ * The preview's bar, in the layout so it spans the page above the file list. It reads the file from the URL and
+ * offers actions only for a listed file; the page and the download route check the path again. `files` is null
+ * when GitHub could not be reached: then the bar trusts the URL, as the page does. Keyed by the path, so the
+ * actions start fresh for each file.
  */
-export function PreviewBar() {
+export function PreviewBar({ files }: { files: RepoFile[] | null }) {
   const path = useSearchParams().get("path");
+  const listed = useMemo(() => files && new Set(files.map((f) => f.path)), [files]);
   if (!path) return null;
+  if (listed && !listed.has(path)) {
+    // no actions (not even AppBar's default ones), and no echo of a name the library does not have
+    return <AppBar key={path} title="File not found" back={{ href: browseHref(parentDir(path)), label: "Back to folder" }} actions={false} />;
+  }
   const mime = mimeType(path);
   const kind = previewKind(path);
   const printable = kind === "pdf" || kind === "image";

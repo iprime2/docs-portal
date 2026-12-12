@@ -26,6 +26,7 @@ const FILES: Record<string, string | Buffer | null> = {
   "papers/my-secret.txt": "denied by the app's default deny-list\n",
   "papers/old/list.csv": "item,cost\nlamp,12\n",
   "recipes/soup.md": "# Made-up soup\n",
+  "recipes/a made-up file name long enough to need cutting short.txt": "A made-up file with a long name.\n",
   ".env": "DENIED=1\n",
 };
 
