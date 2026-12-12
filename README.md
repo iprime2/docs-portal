@@ -133,6 +133,12 @@ settings stay in Vercel. Glance at the new commits first.
   redeploy. GitHub may run the check late at busy times, and pauses it after 60 days without a commit (it emails
   you first; turn it back on under **Actions → Uptime**). For checks every minute, also point a free monitor such
   as UptimeRobot at the same address.
+- **Check the speed targets:** now and then, on your own phone on mobile data, sign in to the live site and time
+  opening the home page, then a folder, then downloading a file of about 30 MB (the biggest files are listed on
+  the Storage page, linked from the home page). Expect each page in under 2 s and the document in about 10 s. The
+  e2e tests check the 2 s on every pull request, against a fake GitHub on the same machine; only this check
+  covers a real phone and network. If it is slow, look at Vercel → the project → Logs for slow or failing
+  requests, and try again on Wi-Fi to tell your network from the site.
 - **Logs:** Vercel → the project → Logs. The app's own log lines hold only status codes. Vercel's request log
   also records each request's URL, and file paths are in the URL (`?path=`), so keep log drains and third-party
   log integrations off.
