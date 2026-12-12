@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
+import { audit } from "./audit";
 import { isOwner } from "./owner";
 
 // The secret comes from AUTH_SECRET (NEXTAUTH_SECRET is still read, so older deployments keep working).
@@ -17,7 +18,13 @@ export const { handlers, auth } = NextAuth({
   session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
   pages: { signIn: "/signin", error: "/signin" },
   callbacks: {
-    signIn: ({ account, profile }) => account?.provider === "github" && isOwner(profile?.id),
+    signIn: ({ account, profile }) => {
+      const allowed = account?.provider === "github" && isOwner(profile?.id);
+      // nothing about the owner; a refused account only by the public login GitHub's profile already holds
+      if (allowed) audit("signin");
+      else audit("signin_refused", { login: profile?.login });
+      return allowed;
+    },
     jwt: ({ token, profile }) => {
       if (profile) token.githubId = String(profile.id);
       return token;

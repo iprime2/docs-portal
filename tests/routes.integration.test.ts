@@ -1,12 +1,20 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { auditRef } from "@/lib/audit";
 import { clearChangesCache, clearSnapshotCache } from "@/lib/github";
 
-// The download and health route handlers with the real lib/auth.ts, lib/owner.ts and lib/github.ts: only
-// Auth.js's session lookup and the network (fetch) are stubbed. Made-up files only.
+// The download and health route handlers and the sign-in callback with the real lib/auth.ts, lib/owner.ts,
+// lib/github.ts and lib/audit.ts: only Auth.js's session lookup and the network (fetch) are stubbed. Made-up files only.
 
 const session = vi.hoisted(() => vi.fn());
-vi.mock("next-auth", () => ({ default: () => ({ handlers: {}, auth: session }) }));
+type SignIn = (params: { account: { provider: string } | null; profile?: Record<string, unknown> }) => unknown;
+const nextAuth = vi.hoisted(() => ({ config: undefined as undefined | { callbacks: { signIn: SignIn } } }));
+vi.mock("next-auth", () => ({
+  default: (config: typeof nextAuth.config) => {
+    nextAuth.config = config;
+    return { handlers: {}, auth: session };
+  },
+}));
 vi.mock("next-auth/providers/github", () => ({ default: () => ({}) }));
 vi.mock("next/cache", () => ({ io: async () => {} }));
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), connection: async () => {} }));
@@ -40,6 +48,9 @@ function github(overrides: { contents?: () => Response } = {}) {
 }
 
 const contentsCalls = () => fetch.mock.calls.filter(([url]) => url.includes("/contents/"));
+/** The audit lines written, parsed (console.info is spies[3]). */
+const audits = () => spies[3].mock.calls.map(([line]) => JSON.parse(line as string));
+const line = (event: string, extra: Record<string, unknown> = {}) => ({ audit: 1, event, at: expect.any(String), ...extra });
 const get = (query: string) => download(new NextRequest(`http://localhost/api/download${query}`));
 const as = (githubId?: string) => session.mockResolvedValue(githubId === undefined ? null : { user: {}, expires: "2099-01-01", githubId });
 
@@ -50,6 +61,7 @@ beforeEach(() => {
   vi.stubEnv("ALLOWED_GITHUB_ID", "1001");
   vi.stubEnv("DENY_PATTERNS", "");
   vi.stubEnv("GITHUB_API_URL", "");
+  vi.stubEnv("AUTH_SECRET", "made-up-auth-secret");
   clearSnapshotCache();
   clearChangesCache();
   failing = null;
@@ -80,12 +92,14 @@ describe("GET /api/download", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("location")).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([line("download_refused", { ref: auditRef("papers/notes.txt") })]);
   });
 
   it("refuses everyone when no owner is configured", async () => {
     vi.stubEnv("ALLOWED_GITHUB_ID", "");
     as("");
     expect((await get("?path=papers%2Fnotes.txt")).status).toBe(401);
+    expect(audits()).toEqual([line("download_refused", { ref: auditRef("papers/notes.txt") })]);
   });
 
   it("redirects the owner to GitHub's link for a listed file, pinned to the snapshot's commit", async () => {
@@ -99,35 +113,49 @@ describe("GET /api/download", () => {
       expect(new URL(url).origin).toBe("https://api.github.com"); // the token goes to GitHub only
       expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
     }
+    expect(audits()).toEqual([line("download", { ref: auditRef("papers/notes.txt") })]);
+  });
+
+  it("logs the same ref for the same file, and leaves it out without AUTH_SECRET", async () => {
+    await get("?path=papers%2Fnotes.txt");
+    await get("?path=papers%2Fnotes.txt");
+    await get("?path=readme.txt");
+    const [a, b, c] = audits().map((l) => l.ref);
+    expect(a).toBe(b);
+    expect(c).not.toBe(a);
+    vi.stubEnv("AUTH_SECRET", "");
+    await get("?path=papers%2Fnotes.txt");
+    expect(audits()[3]).toEqual(line("download"));
   });
 
   it.each([
-    ["no path", ""],
-    ["an empty path", "?path="],
-    ["a denied file", "?path=papers%2Fmy-secret.txt"],
-    ["a hidden file", "?path=papers%2F.hidden.txt"],
-    ["a symlink", "?path=papers%2Flink.txt"],
-    ["an unlisted file", "?path=papers%2Fmissing.txt"],
-    ["a folder", "?path=papers"],
-    ["a different case", "?path=Papers%2FNotes.txt"],
-    ["a parent segment", "?path=..%2Freadme.txt"],
-    ["a parent segment inside", "?path=papers%2F..%2Freadme.txt"],
-    ["an encoded parent segment", "?path=%2e%2e%2Freadme.txt"],
-    ["a double-encoded slash", "?path=papers%252Fnotes.txt"],
-    ["a double-encoded parent", "?path=%252e%252e%252Freadme.txt"],
-    ["a dot segment", "?path=papers%2F.%2Fnotes.txt"],
-    ["a leading slash", "?path=%2Fpapers%2Fnotes.txt"],
-    ["a double slash", "?path=papers%2F%2Fnotes.txt"],
-    ["a trailing slash", "?path=papers%2Fnotes.txt%2F"],
-    ["a backslash", "?path=papers%5Cnotes.txt"],
-    ["a NUL byte", "?path=papers%2Fnotes.txt%00"],
-    ["a very long path", `?path=${"a/".repeat(600)}x`],
-  ])("answers 404 for %s without asking GitHub for a link", async (_, query) => {
+    ["no path", "download_denied", "", null],
+    ["an empty path", "download_denied", "?path=", null],
+    ["a denied file", "download_denied", "?path=papers%2Fmy-secret.txt", "papers/my-secret.txt"],
+    ["a hidden file", "download_denied", "?path=papers%2F.hidden.txt", "papers/.hidden.txt"],
+    ["a symlink", "download_missing", "?path=papers%2Flink.txt", "papers/link.txt"],
+    ["an unlisted file", "download_missing", "?path=papers%2Fmissing.txt", "papers/missing.txt"],
+    ["a folder", "download_missing", "?path=papers", "papers"],
+    ["a different case", "download_missing", "?path=Papers%2FNotes.txt", "Papers/Notes.txt"],
+    ["a parent segment", "download_denied", "?path=..%2Freadme.txt", "../readme.txt"],
+    ["a parent segment inside", "download_denied", "?path=papers%2F..%2Freadme.txt", "papers/../readme.txt"],
+    ["an encoded parent segment", "download_denied", "?path=%2e%2e%2Freadme.txt", "../readme.txt"],
+    ["a double-encoded slash", "download_missing", "?path=papers%252Fnotes.txt", "papers%2Fnotes.txt"],
+    ["a double-encoded parent", "download_missing", "?path=%252e%252e%252Freadme.txt", "%2e%2e%2Freadme.txt"],
+    ["a dot segment", "download_denied", "?path=papers%2F.%2Fnotes.txt", "papers/./notes.txt"],
+    ["a leading slash", "download_denied", "?path=%2Fpapers%2Fnotes.txt", "/papers/notes.txt"],
+    ["a double slash", "download_denied", "?path=papers%2F%2Fnotes.txt", "papers//notes.txt"],
+    ["a trailing slash", "download_denied", "?path=papers%2Fnotes.txt%2F", "papers/notes.txt/"],
+    ["a backslash", "download_denied", "?path=papers%5Cnotes.txt", "papers\\notes.txt"],
+    ["a NUL byte", "download_denied", "?path=papers%2Fnotes.txt%00", "papers/notes.txt\0"],
+    ["a very long path", "download_denied", `?path=${"a/".repeat(600)}x`, `${"a/".repeat(600)}x`],
+  ])("answers 404 for %s, logs one %s line and asks GitHub for no link", async (_, event, query, path) => {
     const res = await get(query);
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("location")).toBeNull();
     expect(contentsCalls()).toEqual([]);
+    expect(audits()).toEqual([line(event as string, path ? { ref: auditRef(path) } : {})]);
   });
 
   it("uses the first path when several are given", async () => {
@@ -146,14 +174,15 @@ describe("GET /api/download", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("location")).toBeNull();
     expect(fetch.mock.calls.filter(([url]) => what.test(url))).toHaveLength(2);
-    expect(spies[0]).toHaveBeenCalledWith("download failed", 500);
+    expect(audits()).toEqual([line("download_failed", { ref: auditRef("papers/notes.txt"), status: 500 })]);
+    expect(spies[0]).not.toHaveBeenCalled(); // one line per event: the audit line replaces "download failed"
   });
 
   it("answers 502 when the network is down", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
     const res = await get("?path=papers%2Fnotes.txt");
     expect(res.status).toBe(502);
-    expect(spies[0]).toHaveBeenCalledWith("download failed", 504);
+    expect(audits()).toEqual([line("download_failed", { ref: auditRef("papers/notes.txt"), status: 504 })]);
   });
 
   it.each([
@@ -167,6 +196,7 @@ describe("GET /api/download", () => {
     const res = await get("?path=papers%2Fnotes.txt");
     expect(res.status).toBe(502);
     expect(res.headers.get("location")).toBeNull();
+    expect(audits()).toEqual([line("download_failed", { ref: auditRef("papers/notes.txt"), status: 502 })]);
   });
 
   it("fails closed without GitHub settings", async () => {
@@ -174,12 +204,51 @@ describe("GET /api/download", () => {
     const res = await get("?path=papers%2Fnotes.txt");
     expect(res.status).toBe(502);
     expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([line("download_failed", { ref: auditRef("papers/notes.txt"), status: 500 })]);
+  });
+
+  it("answers as usual when writing the audit line fails", async () => {
+    spies[3].mockImplementation(() => {
+      throw new Error("stdout closed");
+    });
+    expect((await get("?path=papers%2Fnotes.txt")).status).toBe(302);
+    expect((await get("?path=papers%2Fmissing.txt")).status).toBe(404);
+    as(undefined);
+    expect((await get("?path=papers%2Fnotes.txt")).status).toBe(401);
   });
 
   it("ignores a non-loopback GITHUB_API_URL, so the token never leaves for it", async () => {
     vi.stubEnv("GITHUB_API_URL", "https://evil.example");
     expect((await get("?path=papers%2Fnotes.txt")).status).toBe(302);
     expect(fetch.mock.calls.every(([url]) => url.startsWith("https://api.github.com/"))).toBe(true);
+  });
+});
+
+describe("sign-in (Auth.js signIn callback)", () => {
+  const signIn = (profile?: Record<string, unknown>, provider = "github") => nextAuth.config!.callbacks.signIn({ account: { provider }, profile });
+
+  it("lets the owner in and logs one signin line, with nothing about who", () => {
+    expect(signIn({ id: 1001, login: "made-up-owner", email: "owner@example.com", name: "Made Up" })).toBe(true);
+    expect(audits()).toEqual([line("signin")]);
+  });
+
+  it("turns another account away and logs only its public login, as GitHub's profile gives it", () => {
+    expect(signIn({ id: 2002, login: "made-up-stranger", email: "stranger@example.com", name: "Made Up" })).toBe(false);
+    expect(audits()).toEqual([line("signin_refused", { login: "made-up-stranger" })]);
+  });
+
+  it.each([
+    ["no owner is configured", () => vi.stubEnv("ALLOWED_GITHUB_ID", ""), { id: 1001, login: "made-up-owner" }, "github"],
+    ["another provider", () => {}, { id: 1001, login: "made-up-owner" }, "other"],
+    ["a profile without a login", () => {}, { id: 2002 }, "github"],
+    ["no profile", () => {}, undefined, "github"],
+  ])("turns everyone away when %s, with one signin_refused line", (_, setup, profile, provider) => {
+    setup();
+    expect(signIn(profile, provider)).toBe(false);
+    const [only, ...rest] = audits();
+    expect(rest).toEqual([]);
+    expect(only.event).toBe("signin_refused");
+    expect(Object.keys(only).filter((k) => k !== "login")).toEqual(["audit", "event", "at"]);
   });
 });
 
