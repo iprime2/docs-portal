@@ -205,9 +205,9 @@ test("offers download only for other types", async ({ page }) => {
 });
 
 test("rejects a malformed path", async ({ page }) => {
-  // The page streams, so the status is already 200 when the path is checked: the not-found page shows instead.
+  // The page streams, so the status is already 200 when the path is checked: the preview's not-found shows instead.
   await page.goto("/preview?path=..%2Fx.pdf");
-  await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+  await expect(page.getByText("This file is not in the library.")).toBeVisible();
   await expect(page.locator("iframe, img")).toHaveCount(0);
 });
 

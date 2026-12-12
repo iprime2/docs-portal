@@ -74,7 +74,7 @@ test.describe("signed in", () => {
 
   test("on a phone the bar keeps the logo, the back arrow and a long file name in one row", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto("/preview?path=papers%2Fa%20made-up%20file%20name%20long%20enough%20to%20need%20cutting%20short.txt");
+    await page.goto("/preview?path=recipes%2Fa%20made-up%20file%20name%20long%20enough%20to%20need%20cutting%20short.txt");
     const bar = page.getByRole("banner");
     const logo = (await bar.getByRole("link", { name: "Home", exact: true }).boundingBox())!;
     const back = (await bar.getByRole("link", { name: "Back to folder" }).boundingBox())!;

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { isOwnerSession } from "@/lib/auth";
 import { getSnapshot } from "@/lib/github";
+import type { RepoFile } from "@/lib/tree";
 import { FileSidebar } from "./file-sidebar";
 import { PreviewBar } from "./preview-bar";
 
@@ -26,19 +27,23 @@ export default function PreviewLayout({ children }: LayoutProps<"/preview">) {
   );
 }
 
-// The page checks the session too; these only decide whether there is a bar and a list to show.
+// The page checks the session too; these only decide whether there is a bar and a list to show. Both get the
+// same list from the cached snapshot.
+async function listedFiles(): Promise<RepoFile[] | null> {
+  try {
+    return (await getSnapshot()).files;
+  } catch {
+    return null; // the preview still works without the list
+  }
+}
+
 async function Bar() {
   if (!(await isOwnerSession())) return null;
-  return <PreviewBar />;
+  return <PreviewBar files={await listedFiles()} />;
 }
 
 async function Sidebar() {
   if (!(await isOwnerSession())) return null;
-  let files;
-  try {
-    files = (await getSnapshot()).files;
-  } catch {
-    return null; // the preview still works without the list
-  }
-  return <FileSidebar files={files} />;
+  const files = await listedFiles();
+  return files && <FileSidebar files={files} />;
 }
