@@ -34,25 +34,46 @@ test("the owner makes a 1-hour link on a phone; a signed-out browser opens it, a
   // a fresh browser, never signed in
   const stranger = await browser.newContext();
   try {
-    const redirect = await stranger.request.get(link, { maxRedirects: 0 });
+    // following the link (a chat app's preview, a mail scanner, or the person) gets a page with one button and
+    // nothing about the file; only the button's post goes on to GitHub's link
+    const shown = await stranger.request.get(link, { maxRedirects: 0 });
+    expect(shown.status()).toBe(200);
+    expect(shown.headers()["content-type"]).toBe("text/html; charset=utf-8");
+    expect(shown.headers()["cache-control"]).toBe("private, no-store");
+    expect(shown.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(shown.headers()["x-robots-tag"]).toMatch(/noindex/);
+    expect(shown.headers()["location"]).toBeUndefined();
+    expect(await shown.text()).not.toMatch(/papers|notes|e2e|docs|raw|1001/i);
+    const head = await stranger.request.head(link, { maxRedirects: 0 });
+    expect(head.status()).toBe(200);
+    expect(head.headers()["location"]).toBeUndefined();
+
+    const redirect = await stranger.request.post(link, { maxRedirects: 0 });
     expect(redirect.status()).toBe(302);
     expect(redirect.headers()["cache-control"]).toBe("private, no-store");
     expect(redirect.headers()["referrer-policy"]).toBe("no-referrer");
     expect(redirect.headers()["x-robots-tag"]).toMatch(/noindex/);
     expect(new URL(redirect.headers()["location"]).pathname).toMatch(/^\/raw\//); // the fake's bytes, as GitHub's link
 
-    // the browser follows the link to the file's bytes, which download (the fake sends them as octet-stream)
+    // the person opens the link on a phone and taps the button; the file's bytes download (the fake sends octet-stream)
     const tab = await stranger.newPage();
-    const [download] = await Promise.all([tab.waitForEvent("download"), tab.goto(link).catch(() => null)]);
+    await tab.setViewportSize({ width: 390, height: 844 });
+    await tab.goto(link);
+    await expect(tab.getByText("A file was shared with you.")).toBeVisible();
+    const open = tab.getByRole("button", { name: "Open the file", exact: true });
+    expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const [download] = await Promise.all([tab.waitForEvent("download"), open.click()]);
     expect(download.suggestedFilename()).toBe("notes.txt");
     expect(await readFile(await download.path(), "utf8")).toBe(NOTES);
 
     const token = link.slice(link.lastIndexOf("/") + 1);
     for (const changed of [`${token.slice(0, 5)}${token[5] === "A" ? "B" : "A"}${token.slice(6)}`, token.slice(0, -2), "made-up"]) {
-      const res = await stranger.request.get(`${baseURL}/api/share/${changed}`, { maxRedirects: 0 });
-      expect(res.status(), changed).toBe(404);
-      expect(await res.text()).toBe("Not found");
-      expect(res.headers()["location"]).toBeUndefined();
+      for (const method of ["get", "post"] as const) {
+        const res = await stranger.request[method](`${baseURL}/api/share/${changed}`, { maxRedirects: 0 });
+        expect(res.status(), `${method} ${changed}`).toBe(404);
+        expect(await res.text()).toBe("Not found");
+        expect(res.headers()["location"]).toBeUndefined();
+      }
     }
   } finally {
     await stranger.close();
@@ -75,7 +96,8 @@ test("on a wide screen the action sits in the bar, and each lifetime says when i
   const expected = await page.evaluate((at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), expires);
   await expect(dialog.getByRole("status")).toHaveText(`Link copied — works until ${expected}`);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
-  expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(302);
+  expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(200);
+  expect((await page.request.post(url, { maxRedirects: 0 })).status()).toBe(302);
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
 });
@@ -108,8 +130,9 @@ test("only the owner, on this site, can make a link; the link path alone is publ
     const res = await context.request[method](path, { data: method === "post" ? body : undefined, maxRedirects: 0 });
     expect(res.status(), path).toBe(401);
   }
-  // the public path reaches the route, which refuses a made-up token
+  // the public path reaches the route, which refuses a made-up token, followed or tapped
   expect((await context.request.get("/api/share/made-up", { maxRedirects: 0 })).status()).toBe(404);
+  expect((await context.request.post("/api/share/made-up", { maxRedirects: 0 })).status()).toBe(404);
 
   // the owner, but sent from another site
   await signInAs(context, "1001");
@@ -124,5 +147,44 @@ test("only the owner, on this site, can make a link; the link path alone is publ
     expect((await other.request.post(`${baseURL}/api/share`, { data: body, headers: { origin: baseURL! } })).status()).toBe(401);
   } finally {
     await other.close();
+  }
+});
+
+test("the link's page works under its real CSP: nothing blocked, and its form may follow the redirect to GitHub's host only", async ({ browser, context, baseURL }) => {
+  await signInAs(context, "1001");
+  const made = await context.request.post("/api/share", { data: { path: "readme.txt", hours: 1 }, headers: { origin: baseURL! } });
+  const { url } = (await made.json()) as { url: string };
+
+  // this project bypasses the CSP (the fake serves bytes from loopback); this browser keeps it
+  const strict = await browser.newContext({ bypassCSP: false });
+  try {
+    const tab = await strict.newPage();
+    const blocked: string[] = [];
+    tab.on("console", (m) => {
+      if (/Content Security Policy/i.test(m.text())) blocked.push(m.text());
+    });
+    const posts: string[] = [];
+    tab.on("request", (r) => {
+      if (r.method() === "POST") posts.push("sent");
+    });
+    tab.on("requestfailed", (r) => {
+      if (r.method() === "POST") posts.push(r.failure()?.errorText ?? "failed");
+    });
+    const res = await tab.goto(url);
+    const csp = res!.headers()["content-security-policy"];
+    expect(csp).toBe("default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://raw.githubusercontent.com; base-uri 'none'; frame-ancestors 'none'");
+    const open = tab.getByRole("button", { name: "Open the file", exact: true });
+    await expect(open).toBeVisible();
+    expect(blocked).toEqual([]);
+
+    // the post back to the link is allowed, so it is sent; the link answers with a redirect to the fake's loopback
+    // host, which is not GitHub's, so the browser stops it: form-action governs that redirect, and GitHub's host
+    // passes only because this page's policy names it
+    await open.click();
+    await expect.poll(() => blocked.join("\n")).toMatch(/form-action/);
+    expect(posts).toEqual(["sent", "net::ERR_ABORTED"]);
+    expect(tab.url()).toBe(url);
+  } finally {
+    await strict.close();
   }
 });

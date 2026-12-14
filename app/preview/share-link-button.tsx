@@ -117,9 +117,9 @@ export function ShareLinkButton({ path }: { path: string }) {
             </>
           )}
           <p className="text-xs text-muted-foreground">
-            Opening it sends the person to GitHub&apos;s own download link, which shows your GitHub username, the documents
-            repository&apos;s name and the file&apos;s path. Every open is logged; a chat app that previews the link counts as
-            one.
+            The link opens a page with one button, Open the file. Tapping it sends the person to GitHub&apos;s own download
+            link, which shows your GitHub username, the documents repository&apos;s name and the file&apos;s path. Every tap
+            is logged; a chat app that previews the link sees only that page.
           </p>
         </div>
       </dialog>

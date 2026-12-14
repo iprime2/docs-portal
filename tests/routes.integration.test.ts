@@ -23,7 +23,7 @@ vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typ
 
 const download = (await import("@/app/api/download/route")).GET;
 const health = (await import("@/app/api/health/route")).GET;
-const openShare = (await import("@/app/api/share/[token]/route")).GET;
+const shareRoute = await import("@/app/api/share/[token]/route");
 const createShare = (await import("@/app/api/share/route")).POST;
 
 const TOKEN = "made-up-token-1234";
@@ -236,7 +236,12 @@ describe("GET /api/download", () => {
 });
 
 const SITE = "http://localhost";
-const open = (token: string) => openShare(new NextRequest(`${SITE}/api/share/${token}`), { params: Promise.resolve({ token }) });
+const shareCall = (method: "GET" | "HEAD" | "POST", token: string) =>
+  [new NextRequest(`${SITE}/api/share/${token}`, { method }), { params: Promise.resolve({ token }) }] as const;
+/** What following the link does: a browser, a chat app's link preview or a mail scanner. */
+const view = (token: string) => shareRoute.GET(...shareCall("GET", token));
+/** What tapping the page's button does: a form post back to the same link. */
+const tap = (token: string) => shareRoute.POST(...shareCall("POST", token));
 /** A token made by the real lib/share.ts with the test's SHARE_SECRET, without the create route. */
 const tokenFor = (path: string, sha = NOTES_SHA, now = Date.now(), secret = SHARE_SECRET) => {
   const { token } = createShareToken(path, sha, 1, now, secret);
@@ -246,13 +251,112 @@ const tokenFor = (path: string, sha = NOTES_SHA, now = Date.now(), secret = SHAR
 /** Status, body and headers: what a visitor can tell responses apart by. */
 const seen = async (res: Response) => ({ status: res.status, body: await res.text(), headers: [...res.headers] });
 
+/** Refused by the token alone, with no GitHub call: following the link already answers 404. */
+const cheapRefusals: [string, () => string, string, string | null][] = [
+  ["a made-up token", () => "x", "invalid", null],
+  ["a token of junk", () => "A".repeat(120), "invalid", null],
+  ["a token with a changed byte", () => {
+    const raw = Buffer.from(tokenFor("papers/notes.txt"), "base64url");
+    raw[20] ^= 1;
+    return raw.toString("base64url");
+  }, "invalid", null],
+  ["a token made with another key", () => tokenFor("papers/notes.txt", NOTES_SHA, Date.now(), "another-made-up-share-key-0123456789ab"), "invalid", null],
+  ["an expired link", () => tokenFor("papers/notes.txt", NOTES_SHA, Date.now() - 3_601_000), "expired", "papers/notes.txt"],
+  ["an unsafe path", () => tokenFor("papers/../readme.txt"), "invalid", null],
+  ["a deny-listed file", () => tokenFor("papers/my-secret.txt", "2".repeat(40)), "missing", "papers/my-secret.txt"],
+];
+/** Refused only against GitHub's tree: following the link shows the page, and the tap answers 404. */
+const treeRefusals: [string, () => string, string, string][] = [
+  ["a file no longer listed", () => tokenFor("papers/gone.txt"), "missing", "papers/gone.txt"],
+  ["a symlink", () => tokenFor("papers/link.txt", "4".repeat(40)), "missing", "papers/link.txt"],
+  ["a file whose content changed", () => tokenFor("papers/notes.txt", "f".repeat(40)), "changed", "papers/notes.txt"],
+];
+
 describe("GET /api/share/[token]", () => {
   it.each([
     ["signed out", undefined],
     ["another GitHub account", "2002"],
-  ])("sends anyone with a good link to GitHub's link for that file, %s, without looking at the session", async (_, id) => {
+  ])("shows anyone with a good link, %s, a page with one button and nothing about the file, without calling GitHub or logging an open", async (_, id) => {
     as(id);
-    const res = await open(tokenFor("papers/notes.txt"));
+    const res = await view(tokenFor("papers/notes.txt"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("x-robots-tag")).toMatch(/^noindex/);
+    expect(res.headers.get("location")).toBeNull();
+    const html = await res.text();
+    expect(html).toContain("A file was shared with you.");
+    expect(html).toMatch(/<form method="post"><button type="submit">Open the file<\/button><\/form>/); // posts back to this same link
+    expect(html).not.toMatch(/<script|\son\w+=|papers|notes|\.txt|e2e|docs|1001|github/i);
+    expect(html).not.toContain(NOTES_SHA);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(session).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it("answers HEAD with the same page check, never calling GitHub (Next.js answers HEAD with GET)", async () => {
+    expect("HEAD" in shareRoute).toBe(false);
+    const res = await shareRoute.GET(...shareCall("HEAD", tokenFor("papers/notes.txt")));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it.each(cheapRefusals)("refuses %s with the same plain 404 as every other refusal, and one share_refused line", async (_, token, reason, path) => {
+    const reference = await seen(await view("x"));
+    spies[3].mockClear();
+    const res = await view(token());
+    expect(await seen(res)).toEqual(reference);
+    expect(reference.status).toBe(404);
+    expect(reference.body).toBe("Not found");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("location")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([line("share_refused", path ? { reason, ref: auditRef(path) } : { reason })]);
+    expect(session).not.toHaveBeenCalled();
+  });
+
+  it.each(treeRefusals)("still shows the page for %s, since only the tap asks GitHub", async (_, token) => {
+    const res = await view(token());
+    expect(res.status).toBe(200);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it.each([
+    ["unset", ""],
+    ["shorter than 32 characters", SHARE_SECRET.slice(0, 31)],
+    ["the same as AUTH_SECRET", SHARE_SECRET],
+  ])("refuses every link with the same 404 when SHARE_SECRET is %s, never falling back to AUTH_SECRET", async (_, secret) => {
+    const good = tokenFor("papers/notes.txt");
+    const reference = await seen(await view("x"));
+    spies[3].mockClear();
+    vi.stubEnv("SHARE_SECRET", secret);
+    vi.stubEnv("AUTH_SECRET", SHARE_SECRET);
+    expect(await seen(await view(good))).toEqual(reference);
+    expect(await seen(await tap(good))).toEqual(reference);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([line("share_refused", { reason: "off" }), line("share_refused", { reason: "off" })]);
+  });
+
+  it("answers as usual when writing the audit line fails", async () => {
+    spies[3].mockImplementation(() => {
+      throw new Error("stdout closed");
+    });
+    expect((await view(tokenFor("papers/notes.txt"))).status).toBe(200);
+    expect((await view("x")).status).toBe(404);
+  });
+});
+
+describe("POST /api/share/[token] (the page's button)", () => {
+  it.each([
+    ["signed out", undefined],
+    ["another GitHub account", "2002"],
+  ])("sends anyone with a good link, %s, to GitHub's link for that file, without looking at the session", async (_, id) => {
+    as(id);
+    const res = await tap(tokenFor("papers/notes.txt"));
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(LINK);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -263,59 +367,27 @@ describe("GET /api/share/[token]", () => {
     expect(audits()).toEqual([line("share_opened", { ref: auditRef("papers/notes.txt") })]);
   });
 
-  const refusals: [string, () => string, string, string | null, "none" | "snapshot"][] = [
-    ["a made-up token", () => "x", "invalid", null, "none"],
-    ["a token of junk", () => "A".repeat(120), "invalid", null, "none"],
-    ["a token with a changed byte", () => {
-      const raw = Buffer.from(tokenFor("papers/notes.txt"), "base64url");
-      raw[20] ^= 1;
-      return raw.toString("base64url");
-    }, "invalid", null, "none"],
-    ["a token made with another key", () => tokenFor("papers/notes.txt", NOTES_SHA, Date.now(), "another-made-up-share-key-0123456789ab"), "invalid", null, "none"],
-    ["an expired link", () => tokenFor("papers/notes.txt", NOTES_SHA, Date.now() - 3_601_000), "expired", "papers/notes.txt", "none"],
-    ["an unsafe path", () => tokenFor("papers/../readme.txt"), "invalid", null, "none"],
-    ["a deny-listed file", () => tokenFor("papers/my-secret.txt", "2".repeat(40)), "missing", "papers/my-secret.txt", "none"],
-    ["a file no longer listed", () => tokenFor("papers/gone.txt"), "missing", "papers/gone.txt", "snapshot"],
-    ["a symlink", () => tokenFor("papers/link.txt", "4".repeat(40)), "missing", "papers/link.txt", "snapshot"],
-    ["a file whose content changed", () => tokenFor("papers/notes.txt", "f".repeat(40)), "changed", "papers/notes.txt", "snapshot"],
-  ];
-
-  it.each(refusals)("refuses %s with the same plain 404 as every other refusal, and one share_refused line", async (_, token, reason, path, calls) => {
-    const reference = await seen(await open("x"));
-    spies[3].mockClear();
-    fetch.mockClear();
-    const res = await open(token());
-    expect(await seen(res)).toEqual(reference);
-    expect(reference.status).toBe(404);
-    expect(reference.body).toBe("Not found");
-    expect(res.headers.get("cache-control")).toBe("private, no-store");
-    expect(res.headers.get("location")).toBeNull();
-    expect(contentsCalls()).toEqual([]);
-    if (calls === "none") expect(fetch).not.toHaveBeenCalled();
-    expect(audits()).toEqual([line("share_refused", path ? { reason, ref: auditRef(path) } : { reason })]);
-    expect(session).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["unset", ""],
-    ["shorter than 32 characters", SHARE_SECRET.slice(0, 31)],
-  ])("refuses every link with the same 404 when SHARE_SECRET is %s, never falling back to AUTH_SECRET", async (_, secret) => {
-    const good = tokenFor("papers/notes.txt");
-    const reference = await seen(await open("x"));
-    spies[3].mockClear();
-    vi.stubEnv("SHARE_SECRET", secret);
-    vi.stubEnv("AUTH_SECRET", SHARE_SECRET);
-    expect(await seen(await open(good))).toEqual(reference);
-    expect(fetch).not.toHaveBeenCalled();
-    expect(audits()).toEqual([line("share_refused", { reason: "off" })]);
-  });
+  it.each([...cheapRefusals.map(([n, t, r, p]) => [n, t, r, p, "none"] as const), ...treeRefusals.map(([n, t, r, p]) => [n, t, r, p, "tree"] as const)])(
+    "refuses %s with the same plain 404 as following a bad link, and one share_refused line",
+    async (_, token, reason, path, calls) => {
+      const reference = await seen(await view("x"));
+      spies[3].mockClear();
+      const res = await tap(token());
+      expect(await seen(res)).toEqual(reference);
+      expect(res.headers.get("location")).toBeNull();
+      expect(contentsCalls()).toEqual([]);
+      if (calls === "none") expect(fetch).not.toHaveBeenCalled();
+      expect(audits()).toEqual([line("share_refused", path ? { reason, ref: auditRef(path) } : { reason })]);
+      expect(session).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ["the tree", /\/git\/trees\//],
     ["the download link", /\/contents\//],
   ])("answers 502 when GitHub fails on %s, after one retry, and logs share_failed", async (_, what) => {
     failing = what;
-    const res = await open(tokenFor("papers/notes.txt"));
+    const res = await tap(tokenFor("papers/notes.txt"));
     expect(res.status).toBe(502);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("location")).toBeNull();
@@ -326,7 +398,7 @@ describe("GET /api/share/[token]", () => {
   it("answers 502 and redirects nowhere when GitHub's answer points to another host", async () => {
     fetch = github({ contents: () => Response.json({ type: "file", download_url: "https://evil.example/papers/notes.txt" }) });
     vi.stubGlobal("fetch", fetch);
-    const res = await open(tokenFor("papers/notes.txt"));
+    const res = await tap(tokenFor("papers/notes.txt"));
     expect(res.status).toBe(502);
     expect(res.headers.get("location")).toBeNull();
     expect(audits()).toEqual([line("share_failed", { ref: auditRef("papers/notes.txt"), status: 502 })]);
@@ -336,8 +408,8 @@ describe("GET /api/share/[token]", () => {
     spies[3].mockImplementation(() => {
       throw new Error("stdout closed");
     });
-    expect((await open(tokenFor("papers/notes.txt"))).status).toBe(302);
-    expect((await open("x")).status).toBe(404);
+    expect((await tap(tokenFor("papers/notes.txt"))).status).toBe(302);
+    expect((await tap("x")).status).toBe(404);
   });
 });
 
@@ -372,10 +444,12 @@ describe("POST /api/share", () => {
     expect(audits()).toEqual([line("share_created", { ref: auditRef("papers/notes.txt"), hours })]);
   });
 
-  it("makes a link that a signed-out visitor can open", async () => {
+  it("makes a link that a signed-out visitor can open and tap", async () => {
     const { url } = await (await post({ path: "papers/notes.txt", hours: 24 })).json();
     as(undefined);
-    const res = await open(tokenOf(url));
+    const token = tokenOf(url);
+    expect((await view(token)).status).toBe(200);
+    const res = await tap(token);
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(LINK);
     expect(audits().map((l) => l.event)).toEqual(["share_created", "share_opened"]);

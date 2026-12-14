@@ -40,8 +40,10 @@ test("the owner gets in, and sees an error when GitHub is not configured", async
 });
 
 test("share links are off without SHARE_SECRET: none opens, and the owner can make none", async ({ context, page, baseURL }) => {
-  const opened = await context.request.get("/api/share/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", { maxRedirects: 0 });
-  expect(opened.status()).toBe(404);
+  for (const method of ["get", "post"] as const) {
+    const opened = await context.request[method]("/api/share/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", { maxRedirects: 0 });
+    expect(opened.status(), method).toBe(404);
+  }
   await signInAs(context, "1001");
   const made = await context.request.post("/api/share", { data: { path: "papers/a.pdf", hours: 1 }, headers: { origin: baseURL! } });
   expect(made.status()).toBe(404);
