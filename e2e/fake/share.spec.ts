@@ -80,6 +80,27 @@ test("on a wide screen the action sits in the bar, and each lifetime says when i
   await expect(dialog).toBeHidden();
 });
 
+test("says why no link was made, and never leaves the dialog waiting", async ({ context, page }) => {
+  await signInAs(context, "1001");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/preview?path=readme.txt");
+  await page.getByRole("banner").getByRole("button", { name: "Share a link" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share a link" });
+  const status = dialog.getByRole("status");
+
+  // something between the browser and the app answers with a page instead of the link
+  await page.route("**/api/share", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>made-up proxy page</p>" }));
+  await dialog.getByRole("button", { name: "24 hours", exact: true }).click();
+  await expect(status).toHaveText("Could not make a link. Try again.");
+  await expect(dialog.getByRole("button", { name: "24 hours", exact: true })).toBeEnabled();
+  await page.unroute("**/api/share");
+
+  // the session ended while the page was open: the first gate answers 401
+  await context.clearCookies();
+  await dialog.getByRole("button", { name: "1 hour", exact: true }).click();
+  await expect(status).toHaveText("Your sign-in has ended. Reload the page to sign in again.");
+});
+
 test("only the owner, on this site, can make a link; the link path alone is public", async ({ browser, context, baseURL }) => {
   const body = { path: "papers/notes.txt", hours: 1 };
   // signed out: the first gate refuses making a link and every near miss of the public path

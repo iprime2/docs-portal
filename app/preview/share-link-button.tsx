@@ -38,20 +38,27 @@ export function ShareLinkButton({ path }: { path: string }) {
 
   const make = async (hours: number) => {
     setState({ status: "busy" });
-    let res: Response | undefined;
+    let made: { url: string; expires: number } | undefined;
+    let status = 0; // 0: offline, or an answer that is not the link
     try {
-      res = await fetch("/api/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, hours }) });
+      const res = await fetch("/api/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, hours }) });
+      status = res.status;
+      if (res.ok) made = await res.json();
     } catch {
-      // offline: same message as a server error
+      status = 0;
     }
-    if (!res?.ok) {
-      const message = res?.status === 404 ? "This file can't be shared: it is no longer in the library." : "Could not make a link. Try again.";
+    if (!made || typeof made.url !== "string" || typeof made.expires !== "number") {
+      const message =
+        status === 404
+          ? "This file can't be shared: it is no longer in the library."
+          : status === 401
+            ? "Your sign-in has ended. Reload the page to sign in again."
+            : "Could not make a link. Try again.";
       setState({ status: "failed", message });
       return;
     }
-    const { url, expires } = (await res.json()) as { url: string; expires: number };
-    const until = new Date(expires).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    setState({ status: "made", url, until, copied: await copy(url) });
+    const until = new Date(made.expires).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    setState({ status: "made", url: made.url, until, copied: await copy(made.url) });
   };
 
   return (
