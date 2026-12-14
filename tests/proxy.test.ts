@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode } from "next-auth/jwt";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { unstable_doesMiddlewareMatch, unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
@@ -115,6 +115,40 @@ describe("proxy", () => {
       const res = await call(path, who);
       expect(res.status, path).toBe(401);
       expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+});
+
+// next.config.ts's headers, as Next.js applies them (a later entry replaces a header of the same name). The live
+// check after a deploy is the README's `curl -sI`, since Vercel serves these from the build's routes.
+describe("security headers", () => {
+  const headersFor = async (path: string) => (await unstable_getResponseFromNextConfig({ url: `https://localhost${path}`, nextConfig })).headers;
+  const sharePagePolicy =
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://raw.githubusercontent.com; base-uri 'none'; frame-ancestors 'none'";
+  const global = {
+    "x-robots-tag": "noindex, nofollow",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=63072000; includeSubDomains",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  };
+
+  it("gives a share link's page its own CSP as the only one, and keeps the other global headers", async () => {
+    const headers = await headersFor("/api/share/x");
+    expect(headers.get("content-security-policy")).toBe(sharePagePolicy); // two policies would read "a, b"
+    for (const [name, value] of Object.entries(global)) expect(headers.get(name), name).toBe(value);
+  });
+
+  it("keeps the global CSP everywhere else, near misses of the link path included", async () => {
+    const policy = (await headersFor("/browse")).get("content-security-policy");
+    expect(policy).toMatch(/^default-src 'self'; /);
+    expect(policy).toContain("form-action 'self' https://github.com");
+    expect(policy).not.toContain(",");
+    for (const path of ["/api/share", "/api/share/a/b"]) {
+      const headers = await headersFor(path);
+      expect(headers.get("content-security-policy"), path).toBe(policy);
+      for (const [name, value] of Object.entries(global)) expect(headers.get(name), `${path} ${name}`).toBe(value);
     }
   });
 });
