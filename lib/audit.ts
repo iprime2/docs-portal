@@ -1,0 +1,54 @@
+import { createHmac } from "node:crypto";
+
+/**
+ * Server only. The audit log: one JSON line per event in Vercel's logs, found by searching for `"audit":1`.
+ * A line never holds a file or folder name or path, a query string, a token, GitHub's link, a GitHub ID, an email
+ * address, a cookie or session contents: a file is named only by `ref`, a short keyed hash of its path.
+ * README, "Operate it", explains each event and how to look up a ref.
+ */
+export type AuditEvent =
+  | "signin" // the owner signed in
+  | "signin_refused" // another GitHub account finished GitHub's sign-in and was turned away
+  | "download" // the owner was sent to GitHub's link for a listed file
+  | "download_refused" // the download route got no owner's session (the proxy usually stops those first)
+  | "download_denied" // no path, an unsafe path or a deny-listed one
+  | "download_missing" // a safe path that is not a listed file
+  | "download_failed"; // GitHub failed or could not be reached: its status only
+
+/** Only these are written, each checked; anything else passed in is dropped. */
+export type AuditFields = {
+  /** Never written: becomes `ref`. */
+  path?: string | null;
+  /** GitHub's HTTP status, for `download_failed`. */
+  status?: number;
+  /** A refused account's public GitHub login, as GitHub's profile gives it; dropped unless it looks like one. */
+  login?: unknown;
+};
+
+const GITHUB_LOGIN = /^[A-Za-z0-9-]{1,39}$/;
+
+/**
+ * First 16 hex of HMAC-SHA256(key, path), the key being HMAC-SHA256(secret, "audit-ref"): the same path gives
+ * the same ref, and a list of likely names cannot be matched without the secret. The secret is Auth.js's own.
+ * Undefined without one: never an unkeyed hash.
+ */
+export function auditRef(path: string): string | undefined {
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  if (!secret) return undefined;
+  const key = createHmac("sha256", secret).update("audit-ref").digest();
+  return createHmac("sha256", key).update(path).digest("hex").slice(0, 16);
+}
+
+/** Writes one audit line. Never throws: a logging failure must not change a response. */
+export function audit(event: AuditEvent, fields: AuditFields = {}): void {
+  try {
+    const line: Record<string, unknown> = { audit: 1, event, at: new Date().toISOString() };
+    const ref = fields.path ? auditRef(fields.path) : undefined;
+    if (ref) line.ref = ref;
+    if (Number.isInteger(fields.status)) line.status = fields.status;
+    if (typeof fields.login === "string" && GITHUB_LOGIN.test(fields.login)) line.login = fields.login;
+    console.info(JSON.stringify(line));
+  } catch {
+    // swallowed on purpose
+  }
+}

@@ -50,13 +50,24 @@ describe("GET /api/download", () => {
     },
   );
 
-  it("answers 502 and logs no path when GitHub fails", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("answers 502 and logs GitHub's status, but no path, when GitHub fails", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
     github.getDownloadUrl.mockRejectedValue(new GitHubError(503));
     const res = await get("papers/a b.pdf");
     expect(res.status).toBe(502);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
-    expect(JSON.stringify(log.mock.calls)).not.toContain("a b.pdf");
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(log.mock.calls[0][0] as string)).toMatchObject({ audit: 1, event: "download_failed", status: 503 });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/papers|a b|pdf/);
+    log.mockRestore();
+  });
+
+  it("answers 502 and logs no status, and no error text, for an error in the app", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    github.getSnapshot.mockRejectedValue(new TypeError("cannot read papers/a b.pdf"));
+    expect((await get("papers/a b.pdf")).status).toBe(502);
+    expect(log.mock.calls.map(([line]) => Object.keys(JSON.parse(line as string)))).toEqual([["audit", "event", "at"]]);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/papers|a b|pdf|cannot/);
     log.mockRestore();
   });
 });
