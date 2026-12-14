@@ -18,7 +18,8 @@ const app = (port: number, github: Record<string, string>) => ({
     ...github,
   },
 });
-const fake = (repo: string) => ({ GITHUB_TOKEN: "fake-github-token", DOCS_REPO: repo, GITHUB_API_URL: FAKE_GITHUB });
+// Share links are on only against the fake (a made-up key); the app without GitHub settings has them off.
+const fake = (repo: string) => ({ GITHUB_TOKEN: "fake-github-token", DOCS_REPO: repo, GITHUB_API_URL: FAKE_GITHUB, SHARE_SECRET: "e2e-only-share-secret-0123456789abcdef" });
 const chrome = devices["Desktop Chrome"];
 
 export default defineConfig({
@@ -32,8 +33,8 @@ export default defineConfig({
     { name: "fake-github-no-tree", testDir: "e2e/fake", testMatch: "no-tree.spec.ts", use: { ...chrome, baseURL: `http://localhost:${PORT + 3}` } },
   ],
   webServer: [
-    // GITHUB_TOKEN and DOCS_REPO are blank on purpose: the app must fail closed.
-    app(PORT, { GITHUB_TOKEN: "", DOCS_REPO: "", GITHUB_API_URL: "" }),
+    // GITHUB_TOKEN and DOCS_REPO are blank on purpose: the app must fail closed. No SHARE_SECRET: sharing is off.
+    app(PORT, { GITHUB_TOKEN: "", DOCS_REPO: "", GITHUB_API_URL: "", SHARE_SECRET: "" }),
     { command: "node e2e/fake-github.mts", url: `${FAKE_GITHUB}/`, reuseExistingServer: false, env: { FAKE_GITHUB_PORT: String(PORT + 10) } },
     app(PORT + 1, fake("e2e/docs")),
     app(PORT + 2, fake("e2e/no-commits")),

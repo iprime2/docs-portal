@@ -1,0 +1,107 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+import { signInAs } from "../session";
+
+// Against e2e/fake-github.mts (repository e2e/docs), with a made-up SHARE_SECRET (playwright.config.ts): made-up
+// files only. Share links open without a session; making one needs the owner, on this site.
+
+const NOTES = "Made-up notes served by the fake GitHub.\n";
+
+test("the owner makes a 1-hour link on a phone; a signed-out browser opens it, a changed link is refused", async ({ browser, context, page, baseURL }) => {
+  await signInAs(context, "1001");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await expect(page.locator("main pre")).toHaveText(NOTES);
+
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Share a link" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share a link" });
+  await expect(dialog).toContainText("shows your GitHub username, the documents repository's name and the file's path");
+  const hour = dialog.getByRole("button", { name: "1 hour", exact: true });
+  expect((await hour.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await hour.click();
+  await expect(dialog.getByRole("status")).toContainText(/^Link copied — works until .+/);
+  await expect(dialog).toContainText("Anyone with this link can open the file until then. You can't take back one link; changing SHARE_SECRET cancels all of them.");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(new RegExp(`^${baseURL}/api/share/[A-Za-z0-9_-]+$`));
+  expect(link).not.toMatch(/papers|notes/);
+  await expect(dialog.getByRole("textbox", { name: "Share link" })).toHaveValue(link);
+
+  // a fresh browser, never signed in
+  const stranger = await browser.newContext();
+  try {
+    const redirect = await stranger.request.get(link, { maxRedirects: 0 });
+    expect(redirect.status()).toBe(302);
+    expect(redirect.headers()["cache-control"]).toBe("private, no-store");
+    expect(redirect.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(redirect.headers()["x-robots-tag"]).toMatch(/noindex/);
+    expect(new URL(redirect.headers()["location"]).pathname).toMatch(/^\/raw\//); // the fake's bytes, as GitHub's link
+
+    // the browser follows the link to the file's bytes, which download (the fake sends them as octet-stream)
+    const tab = await stranger.newPage();
+    const [download] = await Promise.all([tab.waitForEvent("download"), tab.goto(link).catch(() => null)]);
+    expect(download.suggestedFilename()).toBe("notes.txt");
+    expect(await readFile(await download.path(), "utf8")).toBe(NOTES);
+
+    const token = link.slice(link.lastIndexOf("/") + 1);
+    for (const changed of [`${token.slice(0, 5)}${token[5] === "A" ? "B" : "A"}${token.slice(6)}`, token.slice(0, -2), "made-up"]) {
+      const res = await stranger.request.get(`${baseURL}/api/share/${changed}`, { maxRedirects: 0 });
+      expect(res.status(), changed).toBe(404);
+      expect(await res.text()).toBe("Not found");
+      expect(res.headers()["location"]).toBeUndefined();
+    }
+  } finally {
+    await stranger.close();
+  }
+});
+
+test("on a wide screen the action sits in the bar, and each lifetime says when it ends", async ({ context, page }) => {
+  await signInAs(context, "1001");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/preview?path=readme.txt");
+  await page.getByRole("banner").getByRole("button", { name: "Share a link" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share a link" });
+  const before = Date.now();
+  const [made] = await Promise.all([page.waitForResponse("**/api/share"), dialog.getByRole("button", { name: "7 days", exact: true }).click()]);
+  const { url, expires } = (await made.json()) as { url: string; expires: number };
+  expect(expires - before).toBeGreaterThan(7 * 24 * 3_600_000 - 60_000);
+  expect(expires - Date.now()).toBeLessThanOrEqual(7 * 24 * 3_600_000);
+  // the date shown is the link's own expiry, in the device's time
+  const expected = await page.evaluate((at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), expires);
+  await expect(dialog.getByRole("status")).toHaveText(`Link copied — works until ${expected}`);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(302);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("only the owner, on this site, can make a link; the link path alone is public", async ({ browser, context, baseURL }) => {
+  const body = { path: "papers/notes.txt", hours: 1 };
+  // signed out: the first gate refuses making a link and every near miss of the public path
+  for (const [method, path] of [["post", "/api/share"], ["get", "/api/share"], ["get", "/api/sharex/abc"], ["get", "/api/share/abc/def"]] as const) {
+    const res = await context.request[method](path, { data: method === "post" ? body : undefined, maxRedirects: 0 });
+    expect(res.status(), path).toBe(401);
+  }
+  // the public path reaches the route, which refuses a made-up token
+  expect((await context.request.get("/api/share/made-up", { maxRedirects: 0 })).status()).toBe(404);
+
+  // the owner, but sent from another site
+  await signInAs(context, "1001");
+  const crossSite = await context.request.post("/api/share", { data: body, headers: { origin: "https://evil.example" } });
+  expect(crossSite.status()).toBe(403);
+  const ok = await context.request.post("/api/share", { data: body, headers: { origin: baseURL! } });
+  expect(ok.status()).toBe(200);
+
+  const other = await browser.newContext();
+  try {
+    await signInAs(other, "2002");
+    expect((await other.request.post(`${baseURL}/api/share`, { data: body, headers: { origin: baseURL! } })).status()).toBe(401);
+  } finally {
+    await other.close();
+  }
+});
