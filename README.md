@@ -98,7 +98,7 @@ In your Vercel project: **Settings → Environment Variables**. Add each variabl
 | `GITHUB_TOKEN` | the fine-grained token (step 6) |
 | `DOCS_REPO` | your documents repository as `owner/name`, for example `your-username/my-documents` |
 | `DENY_PATTERNS` | optional: more files to hide, as comma-separated patterns, for example `**/old/**,*.kdbx` |
-| `SHARE_SECRET` | optional, turns on share links (see "Share a file"): another long random string, made the same way as `AUTH_SECRET` but not the same value (if it is the same, sharing stays off). Leave it unset to keep sharing off |
+| `SHARE_SECRET` | optional, turns on share links (see "Share a file"): another long random string, made the same way as `AUTH_SECRET` but not the same value (if it equals `AUTH_SECRET`, `NEXTAUTH_SECRET` or `AUTH_SECRET_1` to `AUTH_SECRET_3`, sharing stays off). Leave it unset to keep sharing off |
 
 Leave `AUTH_URL` unset on Vercel; it is only for running the app on your own computer. A deployment set up
 before the move to Auth.js v5 may still use `NEXTAUTH_SECRET`; it keeps working.
@@ -125,7 +125,7 @@ your token. A preview without settings simply cannot sign in or list files.
 | A file is missing from the list | It is hidden by the built-in rules or `DENY_PATTERNS` | Rename it, or change `DENY_PATTERNS` |
 | A preview deployment cannot sign in | Expected: settings are for Production only | Use your production address |
 | A share link answers "Not found" | It expired; the file was changed, renamed, moved, deleted or hidden since; or `SHARE_SECRET` was changed or removed | Make a new link. The audit log's `share_refused` line says which (`reason`) |
-| No "Share a link" in a file's menu | `SHARE_SECRET` is unset, shorter than 32 characters, the same as `AUTH_SECRET`, or was added after the last deploy | Set it (step 7), then redeploy |
+| No "Share a link" in a file's menu | `SHARE_SECRET` is unset, shorter than 32 characters, the same as `AUTH_SECRET` (or another Auth.js secret, step 7), or was added after the last deploy | Set it (step 7), then redeploy |
 
 ## Share a file (optional)
 Give someone without an account one file, for a while.
@@ -204,7 +204,7 @@ settings stay in Vercel. Glance at the new commits first.
   | `download_failed` | GitHub failed or did not answer; `status` is GitHub's HTTP status (504: no answer in time), or absent for an error in the app. |
   | `share_created` | You made a share link; `hours` is how long it works (1, 24 or 168). |
   | `share_opened` | Someone tapped **Open the file** on a share link's page and was sent to the file. Only opening the page (a chat app's preview, a mail scanner) logs nothing. |
-  | `share_refused` | A share link was refused with "Not found". `reason`: `expired`; `changed` (the file's content changed); `missing` (renamed, moved, deleted or hidden); `invalid` (not a link this app made with the current `SHARE_SECRET`: mistyped, cut short, guessed, or from before a change of it); `off` (no usable `SHARE_SECRET`: unset, shorter than 32 characters, or the same as `AUTH_SECRET`). A `ref` is there when the link named a file. |
+  | `share_refused` | A share link was refused with "Not found". `reason`: `expired`; `changed` (the file's content changed); `missing` (renamed, moved, deleted or hidden); `invalid` (not a link this app made with the current `SHARE_SECRET`: mistyped, cut short, guessed, or from before a change of it); `off` (no usable `SHARE_SECRET`: unset, shorter than 32 characters, or the same as `AUTH_SECRET` or another Auth.js secret). A `ref` is there when the link named a file. |
   | `share_failed` | A good share link, but GitHub failed or did not answer; `status` as for `download_failed`. |
 
   **Which file is a `ref`?** The first 16 hex characters of an HMAC-SHA256 of the file's path, keyed from
