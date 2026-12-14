@@ -13,7 +13,11 @@ export type AuditEvent =
   | "download_refused" // the download route got no owner's session (the proxy usually stops those first)
   | "download_denied" // no path, an unsafe path or a deny-listed one
   | "download_missing" // a safe path that is not a listed file
-  | "download_failed"; // GitHub failed or could not be reached: its status only
+  | "download_failed" // GitHub failed or could not be reached: its status only
+  | "share_created" // the owner made a share link: the file's ref and the link's lifetime in hours
+  | "share_opened" // someone opened a share link and was sent to GitHub's link (a chat app's preview counts)
+  | "share_refused" // a share link was refused: a coarse reason, and the file's ref when the link named one
+  | "share_failed"; // a good share link, but GitHub failed or could not be reached: its status only
 
 /** Only these are written, each checked; anything else passed in is dropped. */
 export type AuditFields = {
@@ -23,7 +27,16 @@ export type AuditFields = {
   status?: number;
   /** A refused account's public GitHub login, as GitHub's profile gives it; dropped unless it looks like one. */
   login?: unknown;
+  /** A share link's lifetime in hours, for `share_created`. */
+  hours?: number;
+  /** Why a share link was refused, for `share_refused`; never more than one of these words. */
+  reason?: ShareRefusal;
 };
+
+/** `invalid`: not a token this app made with the current SHARE_SECRET; `expired`; `missing`: the file is no
+ * longer listed; `changed`: the file's content changed since the link was made; `off`: no SHARE_SECRET. */
+export type ShareRefusal = "invalid" | "expired" | "missing" | "changed" | "off";
+const REASONS: readonly unknown[] = ["invalid", "expired", "missing", "changed", "off"] satisfies ShareRefusal[];
 
 const GITHUB_LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 
@@ -47,6 +60,8 @@ export function audit(event: AuditEvent, fields: AuditFields = {}): void {
     if (ref) line.ref = ref;
     if (Number.isInteger(fields.status)) line.status = fields.status;
     if (typeof fields.login === "string" && GITHUB_LOGIN.test(fields.login)) line.login = fields.login;
+    if (Number.isInteger(fields.hours)) line.hours = fields.hours;
+    if (REASONS.includes(fields.reason)) line.reason = fields.reason;
     console.info(JSON.stringify(line));
   } catch {
     // swallowed on purpose

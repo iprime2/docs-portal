@@ -107,6 +107,31 @@ describe("audit", () => {
     for (const l of lines.slice(1)) expect(l).toEqual({ audit: 1, event: "signin_refused", at: expect.any(String) });
   });
 
+  it("logs a share link's lifetime in hours and a refusal's coarse reason, and drops anything else", () => {
+    audit("share_created", { path: PATH, hours: 168 });
+    audit("share_opened", { path: PATH });
+    for (const reason of ["invalid", "expired", "missing", "changed", "off"] as const) audit("share_refused", { reason });
+    audit("share_failed", { path: PATH, status: 502 });
+    audit("share_created", { path: PATH, hours: 1.5 });
+    audit("share_created", { path: PATH, hours: "24 https://example.com/api/share/token" as never });
+    audit("share_refused", { reason: "token abc.def" as never });
+    audit("share_refused", { reason: PATH as never });
+    const [created, opened, ...rest] = info.mock.calls.map(([raw]) => JSON.parse(raw as string));
+    const at = expect.any(String);
+    const ref = auditRef(PATH);
+    expect(created).toEqual({ audit: 1, event: "share_created", at, ref, hours: 168 });
+    expect(opened).toEqual({ audit: 1, event: "share_opened", at, ref });
+    expect(rest).toEqual([
+      ...["invalid", "expired", "missing", "changed", "off"].map((reason) => ({ audit: 1, event: "share_refused", at, reason })),
+      { audit: 1, event: "share_failed", at, ref, status: 502 },
+      { audit: 1, event: "share_created", at, ref },
+      { audit: 1, event: "share_created", at, ref },
+      { audit: 1, event: "share_refused", at },
+      { audit: 1, event: "share_refused", at },
+    ]);
+    expect(JSON.stringify(info.mock.calls)).not.toMatch(/zebra|passport|token|example\.com/i);
+  });
+
   it("copies no field it does not know", () => {
     const extra = { path: PATH, url: "https://raw.githubusercontent.com/x?token=t", email: "a@example.com", githubId: "1001" };
     audit("download", extra as never);

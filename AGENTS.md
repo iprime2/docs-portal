@@ -2,7 +2,9 @@
 
 ## The product
 A private web app, for its owner only, to browse, search, preview, download, compress and convert the files of a
-private GitHub repository of documents (named by `DOCS_REPO`; "the documents repository" below). Open source:
+private GitHub repository of documents (named by `DOCS_REPO`; "the documents repository" below). The one exception,
+approved by the owner and off unless `SHARE_SECRET` is set: a file the owner shares by an expiring link opens for
+whoever has the link. Open source:
 each owner deploys their own copy (README, "Set it up for yourself"). The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 - **Stack:** Next.js (App Router) + TypeScript + Tailwind; Auth.js with GitHub sign-in, allowlisted by the
@@ -10,7 +12,7 @@ each owner deploys their own copy (README, "Set it up for yourself"). The plan i
   with a read-only token scoped to the documents repository's contents; Vercel; Vitest for unit tests, Playwright for end-to-end
   tests. The backend is the Next.js route handlers and server components: no separate server.
 - **Stage:** greenfield. Good means the owner finds and downloads any document from a phone in about 10 s,
-  and nobody else gets in.
+  and nobody else gets in (except to a file the owner shares by an expiring link).
 - **Targets:** security first; pages in under 2 s; downloads up to about 30 MB; about 99% availability;
   no backups (the documents repository is the source of truth). The app is read-only over it.
 
@@ -24,11 +26,18 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
 
 ## Layout and commands
 - `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`), `github.ts`
-  (tree snapshot with each file's blob sha kept server-side, download link, recent commits' files), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search), `audit.ts` (server-only audit log: one JSON line per sign-in and download outcome, files only by a keyed `ref`).
-- `proxy.ts` is the first gate; every page and route handler checks the session again. `app/signin/` is the only
+  (tree snapshot with each file's blob sha kept server-side, download link, recent commits' files), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search), `audit.ts` (server-only audit log: one JSON line per sign-in, download and share-link outcome, files only by a keyed `ref`), `share.ts` (server-only share-link tokens: AES-256-GCM over path, blob sha and expiry, keyed from `SHARE_SECRET`; 1 h, 24 h or 7 d).
+- `proxy.ts` is the first gate; every page and route handler checks the session again, except the public ones named here. `app/signin/` is the only
   public page (sign-in and Auth.js's error page); `app/icon.svg`, `app/apple-icon.png`, `public/icon-192.png`,
   `public/icon-512.png` and `app/manifest.ts` (`/manifest.webmanifest`, "Add to Home Screen" opens `/browse`
-  standalone; no service worker, nothing cached offline) are public too. The
+  standalone; no service worker, nothing cached offline) are public too, and so is `app/api/share/[token]/route.ts`
+  (a share link: one listed file at one blob sha until it expires, every refusal the same 404; the proxy lets
+  through exactly one base64url segment after `/api/share/`, and `tests/proxy.test.ts` fails if any other route
+  answers there. GET, and so HEAD, checks only the token and the path rules, never calls GitHub or logs an open, and answers a page
+  with one button, so link previewers and mail scanners never reach the file; the button POSTs back, which checks
+  the file against the snapshot and answers 302 to GitHub's link. That page has its own CSP in `next.config.ts`,
+  whose `form-action` allows GitHub's download host for the redirect). `app/api/share/route.ts` makes
+  links: owner only, and only from this site's own pages (`Origin` must name the host). The
   sign-in page says nothing about whose library it is or what is in it, and loads nothing from other sites (e2e).
 - UI: shadcn/ui ("new-york", neutral), its source owned in `components/ui/` (only what is used; changed from
   upstream: 44 px button sizes and no `asChild`, so no Radix). Style a link as a button with `buttonVariants()`.
@@ -37,7 +46,7 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   Geist Sans from the `geist` package. Shared pieces: `app/app-bar.tsx`, `app/file-badge.tsx` (type icons; the
   groups are in `lib/filetypes.ts`), `app/logo.tsx` (same drawing as `app/icon.svg`).
 - `app/browse/page.tsx` (home, folders, search by words and by `?type=` from `FILTERS`; a folder's files sort by `?sort=size|type`, `sortFiles` in `lib/tree.ts`), `app/browse/zip-button.tsx` (folder zip, in the browser), `app/browse/search-shortcut.tsx` ("/" focuses search, Esc leaves it), `app/browse/content-search.tsx` (opt-in search inside up to 100 small text files on the results page, read in the browser, kept in memory only; `lib/content-search.ts`),
-  `app/preview/` (PDF, image, text, Markdown, CSV/TSV, Word `.docx` and Excel `.xlsx` preview, in the browser; documents become React elements, never HTML: `markdown-view.tsx` draws marked's tokens (marked loads only for `.md`; raw HTML shows as text, only http(s) links), `table-view.tsx` CSV (`lib/csv.ts`) and sheets, `office.ts` reads `.docx`/`.xlsx` with fflate and DOMParser (loaded only for them) for `docx-view.tsx`; `layout.tsx` adds `preview-bar.tsx` (the bar, full width above the list; the logo in `app/app-bar.tsx` leads every page's bar and goes home) and `file-sidebar.tsx`: `file-tree.tsx`, the folders beside the file, or behind a Files button on phones; `file-stepper.tsx` steps to the previous or next file of the folder; `copy-link-button.tsx` copies the app's own link to the file, which still needs sign-in; `more-menu.tsx` holds the bar's secondary actions, inline from `sm` up and in a native popover behind More on phones; `share-button.tsx` shares the file itself through the Web Share API (shown only where `navigator.canShare` accepts files; never a link); `print-button.tsx` prints a PDF or image from a hidden blob: frame; `zoom-image.tsx` pinch, double-tap and button zoom for images, maths in `lib/zoom.ts`; `pdf-view.tsx` the PDF frame with a strip of page thumbnails, drawn by pdf.js from `lib/pdfjs.ts` (loaded only for PDFs) and sized by `lib/thumbs.ts`, to jump to a page), `app/api/download/route.ts` (redirect to
+  `app/preview/` (PDF, image, text, Markdown, CSV/TSV, Word `.docx` and Excel `.xlsx` preview, in the browser; documents become React elements, never HTML: `markdown-view.tsx` draws marked's tokens (marked loads only for `.md`; raw HTML shows as text, only http(s) links), `table-view.tsx` CSV (`lib/csv.ts`) and sheets, `office.ts` reads `.docx`/`.xlsx` with fflate and DOMParser (loaded only for them) for `docx-view.tsx`; `layout.tsx` adds `preview-bar.tsx` (the bar, full width above the list; the logo in `app/app-bar.tsx` leads every page's bar and goes home) and `file-sidebar.tsx`: `file-tree.tsx`, the folders beside the file, or behind a Files button on phones; `file-stepper.tsx` steps to the previous or next file of the folder; `copy-link-button.tsx` copies the app's own link to the file, which still needs sign-in; `share-link-button.tsx` "Share a link": an expiring link anyone can open, for 1 hour, 24 hours or 7 days, offered only when `SHARE_SECRET` is set (the layout passes a boolean); `more-menu.tsx` holds the bar's secondary actions, inline from `sm` up and in a native popover behind More on phones; `share-button.tsx` shares the file itself through the Web Share API (shown only where `navigator.canShare` accepts files; never a link); `print-button.tsx` prints a PDF or image from a hidden blob: frame; `zoom-image.tsx` pinch, double-tap and button zoom for images, maths in `lib/zoom.ts`; `pdf-view.tsx` the PDF frame with a strip of page thumbnails, drawn by pdf.js from `lib/pdfjs.ts` (loaded only for PDFs) and sized by `lib/thumbs.ts`, to jump to a page), `app/api/download/route.ts` (redirect to
   GitHub's link), `app/api/health/route.ts` (uptime check, no session). `app/download-link.tsx` downloads
   through `fetch` and `lib/save.ts` (`fetchFile` gets the bytes the same way for share and print), so GitHub's link never reaches the address bar or history.
   `lib/recent.ts` keeps the last files opened in this browser's localStorage only (home page's Recent list; cleared on sign-out); `lib/pins.ts` the folders and files pinned to the home page (`app/browse/pin-button.tsx` for a folder, `app/preview/pin-file-button.tsx` in a preview's More menu for a file; `app/browse/pinned.tsx` lists both in one Pinned section, also when GitHub cannot be reached; a preview that gets a 404 unpins the file), the same way. Both use `lib/stored-list.ts`.
@@ -49,13 +58,13 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   alone, "Merge into one PDF": device PDFs and images in a reorderable list, PDF pages drawn as JPEGs, limits in `lib/merge.ts`): `engine.ts` (canvas, pdf.js via `lib/pdfjs.ts`, loaded only there),
   `lib/convert.ts` (sizes, quality search, names) and `lib/pdf-writer.ts` (writes JPEG-page PDFs; no PDF
   library). Results are saved on the device; nothing is written to the documents repository.
-- File bytes never pass through the app: the browser follows the download route's redirect to GitHub
+- File bytes never pass through the app: the browser follows the download or share route's redirect to GitHub
   (which allows any origin) and previews or zips from memory.
 - Unit tests in `tests/` (`routes.integration.test.ts` and `proxy.test.ts` call the route handlers and `proxy.ts` with
   real auth and GitHub code, only Auth.js's session lookup or `fetch` stubbed), end-to-end tests in `e2e/` (made-up settings).
   `playwright.config.ts` starts one app with no GitHub settings (must fail closed; `e2e/*.spec.ts`) and three on
   `e2e/fake-github.mts`, a fake GitHub with made-up files, reached through `GITHUB_API_URL` (`apiBase` in
-  `lib/github.ts` accepts only http loopback; tests only): `e2e/fake/app.spec.ts`, `e2e/fake/speed.spec.ts` (pages in under 2 s), and `no-commits`/`no-tree` for failures.
+  `lib/github.ts` accepts only http loopback; tests only): `e2e/fake/app.spec.ts`, `e2e/fake/speed.spec.ts` (pages in under 2 s), `e2e/fake/share.spec.ts` (share links; the fake apps have a made-up `SHARE_SECRET`, the no-GitHub app none, so sharing is off there), and `no-commits`/`no-tree` for failures.
   The fake serves file bytes from loopback, which the CSP refuses, so that project sets `bypassCSP`; the CSP is unchanged.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then `npm run e2e`. CI runs all five.
 - `.github/workflows/`: `ci.yml` (the five checks on every PR and push to `main`), `security.yml` (dependency
@@ -63,7 +72,7 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   `/api/health` every 15 minutes once the `HEALTH_URL` repository secret is set). Pin every action to a full commit
   SHA with its version in a comment; `.github/dependabot.yml` keeps them and npm packages current.
 - `.npmrc` turns dependency install scripts off; a dependency that needs one is an "ask first" change.
-- Settings are environment variables, listed in `.env.example`.
+- Settings are environment variables, listed in `.env.example` (`SHARE_SECRET` is optional: share links are off without it or when it equals `AUTH_SECRET`, and it is never derived from `AUTH_SECRET`).
 
 ## How we work
 - Feature branch, pull request into `main`; CI runs lint, type checks and tests on every PR; Vercel builds a
