@@ -1,5 +1,5 @@
-import { readdirSync } from "node:fs";
-import { sep } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode } from "next-auth/jwt";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
@@ -97,14 +97,17 @@ describe("proxy", () => {
     }
   });
 
-  it("has no route under /api/share/ but the two the exemption is written for", () => {
+  it("has no file under /api/share/ but the two routes the exemption is written for", () => {
     // proxy.ts exempts any one segment after /api/share/: a new route there (a sibling of [token], or one in a
-    // route group) would be public without a session. Add one only with its own gate, then list it here.
-    const routes = (readdirSync(fileURLToPath(new URL("../app", import.meta.url)), { recursive: true }) as string[])
-      .filter((file) => /(^|[\\/])(route|page)\.[cm]?[jt]sx?$/.test(file))
-      .map((file) => file.split(sep).join("/"))
-      .filter((file) => /^api\/share(\/|$)/.test(file.split("/").filter((s) => !/^\(.*\)$|^@/.test(s)).join("/")));
-    expect(routes.sort()).toEqual(["api/share/[token]/route.ts", "api/share/route.ts"]);
+    // route group), a metadata file (icon.tsx, opengraph-image.tsx, sitemap.ts...) or a file in public/api/ would
+    // be public without a session. Add one only with its own gate, then list it here.
+    const app = fileURLToPath(new URL("../app", import.meta.url));
+    const files = readdirSync(app, { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => relative(app, join(entry.parentPath, entry.name)).split(sep).join("/"))
+      .filter((file) => /^api\/share\//.test(file.split("/").filter((s) => !/^\(.*\)$|^@/.test(s)).join("/")));
+    expect(files.sort()).toEqual(["api/share/[token]/route.ts", "api/share/route.ts"]);
+    expect(existsSync(fileURLToPath(new URL("../public/api", import.meta.url)))).toBe(false);
   });
 
   it.each([undefined, "other", "forged"] as const)("refuses %s with 401 when making a share link, or on a near miss of the link path", async (who) => {
