@@ -14,7 +14,9 @@ export const proxy = auth((req) => {
 });
 
 // Public: the sign-in routes and page, the health check, a share link (`/api/share/<token>`, one base64url
-// segment; making one stays gated) and the app icons.
+// segment; making one stays gated) and the app icons. Any route at `/api/share/<one segment>` would be public, so
+// tests/proxy.test.ts fails if a route other than app/api/share/route.ts and app/api/share/[token]/route.ts
+// answers under /api/share/; it also checks this matcher with Next.js's own matching.
 export const config = {
   matcher: ["/((?!api/auth/|api/health$|api/share/[A-Za-z0-9_-]+$|signin$|_next/static|_next/image|icon\\.svg$|apple-icon\\.png$|icon-(?:192|512)\\.png$|manifest\\.webmanifest$).*)"],
 };
