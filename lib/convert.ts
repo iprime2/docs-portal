@@ -1,4 +1,5 @@
 // Pure helpers for the compress and convert tools. Safe for client code.
+import { MAX_MERGE_BYTES, MAX_MERGE_PAGES } from "./merge";
 
 export type ImageFormat = "image/jpeg" | "image/png" | "image/webp";
 
@@ -67,3 +68,12 @@ export const PDF_LEVELS = [
   { label: "Medium (110 dpi)", scale: 110 / 72, quality: 0.7 },
   { label: "Small (72 dpi)", scale: 1, quality: 0.6 },
 ];
+
+/** "Remove password" draws each page at 150 dpi, JPEG 80% (the High level): small print stays readable. */
+export const UNLOCK_LEVEL = PDF_LEVELS[0];
+
+/** Every drawn page is held until the PDF is written, as in a merge, so the same limits apply. */
+export function checkUnlock({ pages, bytes }: { pages: number; bytes: number }): void {
+  if (bytes > MAX_MERGE_BYTES) throw new Error(`This PDF is over ${MAX_MERGE_BYTES / 1024 / 1024} MB, too much for this device.`);
+  if (pages > MAX_MERGE_PAGES) throw new Error(`This PDF has ${pages} pages; up to ${MAX_MERGE_PAGES} can be unlocked at once.`);
+}

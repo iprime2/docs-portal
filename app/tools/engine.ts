@@ -1,9 +1,10 @@
 // Browser-only: canvas, image decoding and pdf.js. Documents never leave the device.
 import { zipSync } from "fflate";
-import { findQuality, fitWithin, MAX_QUALITY, type ImageFormat } from "@/lib/convert";
+import { checkUnlock, findQuality, fitWithin, MAX_QUALITY, UNLOCK_LEVEL, type ImageFormat } from "@/lib/convert";
 import { checkPageCount, mergeKind } from "@/lib/merge";
 import { fitPage, jpegPdf, type JpegPage } from "@/lib/pdf-writer";
 import { loadPdfjs } from "@/lib/pdfjs";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 
 export type Progress = (done: number, total: number) => void;
 
@@ -94,15 +95,39 @@ async function imagePage(blob: Blob, quality: number): Promise<JpegPage> {
   }
 }
 
-async function openPdf(pdf: Blob) {
-  const { getDocument } = await loadPdfjs();
-  const task = getDocument({ data: await bytesOf(pdf) });
-  try {
-    return { task, doc: await task.promise };
-  } catch {
-    await task.destroy();
-    throw new Error("This PDF could not be opened. It may be damaged or password-protected.");
-  }
+/** Asks the owner for a PDF's password (`wrong` after one that did not open it); null is Cancel. */
+export type AskPassword = (wrong: boolean, name?: string) => Promise<string | null>;
+
+type Opened = { task: PDFDocumentLoadingTask; doc: PDFDocumentProxy; locked: boolean };
+
+/**
+ * Opens PDFs for one job, asking for a password where one is needed. A password that worked is kept in
+ * this closure only, so a file opened twice in the job is asked for once, and it is gone when the job ends.
+ */
+function opener(ask?: AskPassword) {
+  const known = new Map<Blob, string>();
+  return async (pdf: Blob, name?: string): Promise<Opened> => {
+    const { getDocument, PasswordResponses } = await loadPdfjs();
+    let password = known.get(pdf);
+    let cancelled = false;
+    const task = getDocument({ data: await bytesOf(pdf), password });
+    if (ask) {
+      task.onPassword = (update: (answer: string | Error) => void, reason: number) =>
+        ask(reason === PasswordResponses.INCORRECT_PASSWORD, name).then((answer) => {
+          cancelled = answer === null;
+          update(answer === null ? new Cancelled() : (password = answer));
+        }, update);
+    }
+    try {
+      const doc = await task.promise;
+      if (password !== undefined) known.set(pdf, password);
+      return { task, doc, locked: password !== undefined };
+    } catch {
+      await task.destroy();
+      if (cancelled) throw new Cancelled();
+      throw new Error("This PDF could not be opened. It may be damaged or password-protected.");
+    }
+  };
 }
 
 /** Renders every page to a high-quality JPEG ("master"), one page at a time to keep memory low. */
@@ -112,30 +137,35 @@ async function renderPages(
   onProgress: Progress,
   signal?: AbortSignal,
   quality = MAX_QUALITY,
+  open = opener(),
 ): Promise<JpegPage[]> {
-  const { task, doc } = await openPdf(pdf);
+  const { task, doc } = await open(pdf);
   try {
-    const pages: JpegPage[] = [];
-    for (let n = 1; n <= doc.numPages; n++) {
-      check(signal);
-      const page = await doc.getPage(n);
-      const base = page.getViewport({ scale: 1 });
-      const size = fitWithin(base.width * scale, base.height * scale);
-      const viewport = page.getViewport({ scale: size.width / base.width });
-      const { canvas, ctx } = canvasOf(size.width, size.height);
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, size.width, size.height);
-      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-      const jpeg = await bytesOf(await toBlob(canvas, "image/jpeg", quality));
-      pages.push({ jpeg, ...size, pageWidth: base.width, pageHeight: base.height });
-      canvas.width = 0;
-      page.cleanup();
-      onProgress(n, doc.numPages);
-    }
-    return pages;
+    return await drawPages(doc, scale, onProgress, signal, quality);
   } finally {
     await task.destroy();
   }
+}
+
+async function drawPages(doc: PDFDocumentProxy, scale: number, onProgress: Progress, signal: AbortSignal | undefined, quality: number) {
+  const pages: JpegPage[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    check(signal);
+    const page = await doc.getPage(n);
+    const base = page.getViewport({ scale: 1 });
+    const size = fitWithin(base.width * scale, base.height * scale);
+    const viewport = page.getViewport({ scale: size.width / base.width });
+    const { canvas, ctx } = canvasOf(size.width, size.height);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, size.width, size.height);
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+    const jpeg = await bytesOf(await toBlob(canvas, "image/jpeg", quality));
+    pages.push({ jpeg, ...size, pageWidth: base.width, pageHeight: base.height });
+    canvas.width = 0;
+    page.cleanup();
+    onProgress(n, doc.numPages);
+  }
+  return pages;
 }
 
 /** Re-encodes the master JPEGs at a lower quality. */
@@ -158,8 +188,9 @@ export async function compressPdf(
   opts: { scale: number; quality: number; target: number },
   onProgress: Progress,
   signal?: AbortSignal,
+  ask?: AskPassword,
 ): Promise<{ blob: Blob; fits: boolean }> {
-  const masters = await renderPages(pdf, opts.scale, onProgress, signal);
+  const masters = await renderPages(pdf, opts.scale, onProgress, signal, MAX_QUALITY, opener(ask));
   const build = async (q: number) => jpegPdf(await reencode(masters, q));
   const result = opts.target
     ? await findQuality(build, (b) => b.length, opts.target)
@@ -168,8 +199,14 @@ export async function compressPdf(
 }
 
 /** Each page as a JPEG, in a zip ("page-01.jpg", ...). */
-export async function pdfToImages(pdf: Blob, opts: { scale: number; quality: number }, onProgress: Progress, signal?: AbortSignal) {
-  const pages = await reencode(await renderPages(pdf, opts.scale, onProgress, signal), opts.quality);
+export async function pdfToImages(
+  pdf: Blob,
+  opts: { scale: number; quality: number },
+  onProgress: Progress,
+  signal?: AbortSignal,
+  ask?: AskPassword,
+) {
+  const pages = await reencode(await renderPages(pdf, opts.scale, onProgress, signal, MAX_QUALITY, opener(ask)), opts.quality);
   const digits = String(pages.length).length;
   const files = Object.fromEntries(pages.map((p, i) => [`page-${String(i + 1).padStart(Math.max(2, digits), "0")}.jpg`, p.jpeg]));
   return new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: "application/zip" });
@@ -185,7 +222,9 @@ export async function mergeToPdf(
   opts: { scale: number; quality: number },
   onProgress: Progress,
   signal?: AbortSignal,
+  ask?: AskPassword,
 ): Promise<Blob> {
+  const open = opener(ask);
   const named = async <T>(file: File, job: () => Promise<T>) => {
     try {
       return await job();
@@ -201,7 +240,7 @@ export async function mergeToPdf(
     else
       counts.push(
         await named(file, async () => {
-          const { task, doc } = await openPdf(file);
+          const { task, doc } = await open(file, file.name);
           const n = doc.numPages;
           await task.destroy();
           return n;
@@ -216,11 +255,28 @@ export async function mergeToPdf(
     check(signal);
     const done = pages.length;
     if (mergeKind(file) === "pdf") {
-      pages.push(...(await named(file, () => renderPages(file, opts.scale, (n) => onProgress(done + n, total), signal, opts.quality))));
+      pages.push(...(await named(file, () => renderPages(file, opts.scale, (n) => onProgress(done + n, total), signal, opts.quality, open))));
     } else {
       pages.push(await named(file, () => imagePage(file, opts.quality)));
       onProgress(pages.length, total);
     }
   }
   return new Blob([jpegPdf(pages) as BlobPart], { type: "application/pdf" });
+}
+
+/**
+ * A copy of a password-protected PDF that opens without one: the password is asked once, then each page is
+ * drawn as a JPEG at UNLOCK_LEVEL (text is no longer selectable). Limits are checked before any drawing.
+ */
+export async function unlockPdf(pdf: Blob, ask: AskPassword, onProgress: Progress, signal?: AbortSignal): Promise<Blob> {
+  checkUnlock({ pages: 0, bytes: pdf.size });
+  const { task, doc, locked } = await opener(ask)(pdf);
+  try {
+    if (!locked) throw new Error("This PDF opens without a password: there is nothing to remove.");
+    checkUnlock({ pages: doc.numPages, bytes: pdf.size });
+    const pages = await drawPages(doc, UNLOCK_LEVEL.scale, onProgress, signal, UNLOCK_LEVEL.quality);
+    return new Blob([jpegPdf(pages) as BlobPart], { type: "application/pdf" });
+  } finally {
+    await task.destroy();
+  }
 }

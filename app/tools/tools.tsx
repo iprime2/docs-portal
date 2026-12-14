@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FORMATS, outputName, PDF_LEVELS, TARGETS, type ImageFormat } from "@/lib/convert";
+import { FORMATS, outputName, PDF_LEVELS, TARGETS, UNLOCK_LEVEL, type ImageFormat } from "@/lib/convert";
 import { addToMerge, MAX_MERGE_PAGES, MERGE_NAME, move } from "@/lib/merge";
 import { previewKind } from "@/lib/filetypes";
 import { downloadHref } from "@/lib/links";
@@ -11,13 +11,25 @@ import { ArrowDown, ArrowUp, FilePlus, Upload, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { Cancelled, compressPdf, convertImage, decodeImage, imagesToPdf, mergeToPdf, pdfToImages, type Progress } from "./engine";
+import {
+  Cancelled,
+  compressPdf,
+  convertImage,
+  decodeImage,
+  imagesToPdf,
+  mergeToPdf,
+  pdfToImages,
+  unlockPdf,
+  type AskPassword,
+  type Progress,
+} from "./engine";
 
 type Kind = "pdf" | "image";
 type Source = { name: string; kind: Kind; blobs: Blob[] };
 /** `from`: the size of what was put in, when it is not the source's (a merge). */
 type Result = { url: string; name: string; size: number; note?: string; from?: number };
 type Busy = { label: string; done: number; total: number };
+type Asking = { wrong: boolean; name?: string };
 
 const MAX_SIDES = [0, 3000, 2000, 1600, 1200, 800];
 const card = "rounded-xl border bg-card text-card-foreground shadow-xs";
@@ -27,15 +39,29 @@ const button = cn(buttonVariants(), "px-5");
 const secondary = cn(buttonVariants({ variant: "outline" }), "px-5");
 const option = "flex min-h-14 items-center justify-between gap-3 px-4 py-2 text-sm font-medium";
 
-/** Compress and convert, all in the browser. Source: a file of the repository (`path`) or of the device. */
-export function Tools({ path }: { path?: string }) {
+/**
+ * Compress and convert, all in the browser. Source: a file of the repository (`path`) or of the device.
+ * `unlock` starts "Remove password" as soon as the file is loaded.
+ */
+export function Tools({ path, unlock = false }: { path?: string; unlock?: boolean }) {
   const [source, setSource] = useState<Source | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const controller = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // A job waiting for a PDF's password. The password itself is never kept in state.
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const answer = useRef<((password: string | null) => void) | null>(null);
 
+  function reply(password: string | null) {
+    const resolve = answer.current;
+    answer.current = null;
+    setAsking(null);
+    resolve?.(password);
+  }
+
+  // Leaving (or closing the dialog) stops the job, and with it any question for a password.
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result]);
 
@@ -67,14 +93,26 @@ export function Tools({ path }: { path?: string }) {
     if (list.length) setError("Choose a PDF or images.");
   }
 
-  async function run(label: string, job: (progress: Progress, signal: AbortSignal) => Promise<Omit<Result, "url"> & { blob: Blob }>) {
+  async function run(
+    label: string,
+    job: (progress: Progress, signal: AbortSignal, ask: AskPassword) => Promise<Omit<Result, "url"> & { blob: Blob }>,
+  ) {
     const ctrl = new AbortController();
     controller.current = ctrl;
     setResult(null);
     setError(null);
     setBusy({ label, done: 0, total: 0 });
+    // Cancel, on the progress bar or by leaving, also answers a question that is open or still to come.
+    ctrl.signal.addEventListener("abort", () => reply(null), { once: true });
+    const ask: AskPassword = (wrong, name) =>
+      ctrl.signal.aborted
+        ? Promise.resolve(null)
+        : new Promise((resolve) => {
+            answer.current = resolve;
+            setAsking({ wrong, name });
+          });
     try {
-      const { blob, ...rest } = await job((done, total) => setBusy({ label, done, total }), ctrl.signal);
+      const { blob, ...rest } = await job((done, total) => setBusy({ label, done, total }), ctrl.signal, ask);
       if (!ctrl.signal.aborted) setResult({ ...rest, url: URL.createObjectURL(blob) });
     } catch (err) {
       if (!(err instanceof Cancelled) && !ctrl.signal.aborted) setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -120,9 +158,10 @@ export function Tools({ path }: { path?: string }) {
         </div>
       )}
       {source?.kind === "image" && <ImageTools source={source} disabled={!!busy} run={run} />}
-      {source?.kind === "pdf" && <PdfTools source={source} disabled={!!busy} run={run} />}
+      {source?.kind === "pdf" && <PdfTools source={source} disabled={!!busy} run={run} unlock={unlock} />}
       {!path && <MergeTool disabled={!!busy} run={run} />}
-      {busy && (
+      {asking && <PasswordPrompt {...asking} onAnswer={reply} />}
+      {busy && !asking && (
         <div className={cn(card, "flex items-center gap-3 px-4 py-3 text-sm")} role="status">
           <span className="shrink-0 font-medium">{busy.label}</span>
           <progress value={busy.done} max={busy.total || undefined} className="h-1.5 flex-1 accent-primary" />
@@ -155,7 +194,7 @@ export function Tools({ path }: { path?: string }) {
 
 type Run = (
   label: string,
-  job: (progress: Progress, signal: AbortSignal) => Promise<{ blob: Blob; name: string; size: number; note?: string; from?: number }>,
+  job: (progress: Progress, signal: AbortSignal, ask: AskPassword) => Promise<{ blob: Blob; name: string; size: number; note?: string; from?: number }>,
 ) => void;
 
 function TargetSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
@@ -250,21 +289,35 @@ function ImageTools({ source, disabled, run }: { source: Source; disabled: boole
   );
 }
 
-function PdfTools({ source, disabled, run }: { source: Source; disabled: boolean; run: Run }) {
+function PdfTools({ source, disabled, run, unlock }: { source: Source; disabled: boolean; run: Run; unlock: boolean }) {
   const [level, setLevel] = useState(1);
   const [target, setTarget] = useState(0);
   const { scale, quality } = PDF_LEVELS[level];
 
   const compress = () =>
-    run("Compressing", async (progress, signal) => {
-      const r = await compressPdf(source.blobs[0], { scale, quality, target }, progress, signal);
+    run("Compressing", async (progress, signal, ask) => {
+      const r = await compressPdf(source.blobs[0], { scale, quality, target }, progress, signal, ask);
       return { blob: r.blob, size: r.blob.size, name: outputName(source.name, "small", "pdf"), note: r.fits ? undefined : overNote(target) };
     });
   const toImages = () =>
-    run("Converting pages", async (progress, signal) => {
-      const blob = await pdfToImages(source.blobs[0], { scale, quality }, progress, signal);
+    run("Converting pages", async (progress, signal, ask) => {
+      const blob = await pdfToImages(source.blobs[0], { scale, quality }, progress, signal, ask);
       return { blob, size: blob.size, name: outputName(source.name, "pages", "zip") };
     });
+  const removePassword = () =>
+    run("Removing password", async (progress, signal, ask) => {
+      const blob = await unlockPdf(source.blobs[0], ask, progress, signal);
+      return { blob, size: blob.size, name: outputName(source.name, "unlocked", "pdf") };
+    });
+
+  // Opened from a locked PDF's preview: start at once (once, also under React's double effects in development).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!unlock || started.current) return;
+    started.current = true;
+    queueMicrotask(removePassword);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <fieldset disabled={disabled} className="space-y-4">
@@ -290,6 +343,20 @@ function PdfTools({ source, disabled, run }: { source: Source; disabled: boolean
           Pages to JPG (zip)
         </button>
       </div>
+      <section aria-labelledby="unlock-title" className={cn(card, "space-y-3 px-4 py-4")}>
+        <div>
+          <h2 id="unlock-title" className="font-medium">
+            Remove password
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Type it once to save a copy that opens without one. The copy is pages as images ({Math.round(UNLOCK_LEVEL.scale * 72)} dpi): text
+            won&apos;t be selectable.
+          </p>
+        </div>
+        <button type="button" onClick={removePassword} className={secondary}>
+          Remove password
+        </button>
+      </section>
     </fieldset>
   );
 }
@@ -325,9 +392,9 @@ function MergeTool({ disabled, run }: { disabled: boolean; run: Run }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const merge = () =>
-    run("Merging", async (progress, signal) => {
+    run("Merging", async (progress, signal, ask) => {
       const list = files.map((l) => l.file);
-      const blob = await mergeToPdf(list, { scale, quality }, progress, signal);
+      const blob = await mergeToPdf(list, { scale, quality }, progress, signal, ask);
       return { blob, size: blob.size, name: MERGE_NAME, from: list.reduce((s, f) => s + f.size, 0) };
     });
 
@@ -391,5 +458,47 @@ function MergeTool({ disabled, run }: { disabled: boolean; run: Run }) {
         </div>
       </fieldset>
     </section>
+  );
+}
+
+/**
+ * Asks for a locked PDF's password. The field is uncontrolled and emptied on each answer, so the password
+ * stays out of React state; autocomplete is off so the browser does not offer to save it for this site.
+ */
+function PasswordPrompt({ wrong, name, onAnswer }: Asking & { onAnswer: (password: string | null) => void }) {
+  return (
+    <form
+      aria-labelledby="password-title"
+      className={cn(card, "space-y-3 px-4 py-4")}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const password = (form.elements.namedItem("password") as HTMLInputElement).value;
+        form.reset();
+        onAnswer(password);
+      }}
+    >
+      <h2 id="password-title" className="font-medium">
+        {name ? `${name} needs a password` : "This PDF needs a password"}
+      </h2>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Password
+        <input name="password" type="password" autoComplete="off" required autoFocus className={cn(field, "w-full")} />
+      </label>
+      {wrong && (
+        <p role="alert" className="text-sm text-destructive">
+          That password didn&apos;t open it. Try again.
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">Used on this device to open the file, then forgotten. Never saved or sent.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={button}>
+          Open
+        </button>
+        <button type="button" onClick={() => onAnswer(null)} className={secondary}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

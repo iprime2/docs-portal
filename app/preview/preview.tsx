@@ -98,7 +98,7 @@ export function Preview({ path, kind, mime }: { path: string; kind: PreviewKind;
   if (kind === "image") {
     return <ZoomImage key={state.url} src={state.url} />;
   }
-  return <PdfView url={state.url!} blob={state.blob!} />;
+  return <PdfView path={path} url={state.url!} blob={state.blob!} />;
 }
 
 /** Markdown and CSV shown formatted (marked loads only for Markdown); other text as it is. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findQuality, fitWithin, MAX_PIXELS, MAX_QUALITY, MIN_QUALITY, outputName } from "@/lib/convert";
+import { checkUnlock, findQuality, fitWithin, MAX_PIXELS, MAX_QUALITY, MIN_QUALITY, outputName, UNLOCK_LEVEL } from "@/lib/convert";
+import { MAX_MERGE_BYTES, MAX_MERGE_PAGES } from "@/lib/merge";
 
 describe("fitWithin", () => {
   it("never enlarges", () => {
@@ -53,4 +54,27 @@ describe("outputName", () => {
     ["noext", "pages", "zip", "noext-pages.zip"],
     [".hidden", "x", "jpg", ".hidden-x.jpg"],
   ])("%s → %s", (source, suffix, ext, out) => expect(outputName(source, suffix, ext)).toBe(out));
+});
+
+describe("Remove password", () => {
+  it("names the copy <name>-unlocked.pdf", () => {
+    expect(outputName("papers/form.pdf", "unlocked", "pdf")).toBe("form-unlocked.pdf");
+  });
+
+  it("draws pages at 150 dpi, so small print stays readable", () => {
+    expect(UNLOCK_LEVEL.scale * 72).toBeCloseTo(150);
+    expect(UNLOCK_LEVEL.quality).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it("refuses more pages than the merge tool takes, before any is drawn", () => {
+    expect(() => checkUnlock({ pages: MAX_MERGE_PAGES, bytes: 1 })).not.toThrow();
+    expect(() => checkUnlock({ pages: MAX_MERGE_PAGES + 1, bytes: 1 })).toThrow(
+      `This PDF has ${MAX_MERGE_PAGES + 1} pages; up to ${MAX_MERGE_PAGES} can be unlocked at once.`,
+    );
+  });
+
+  it("refuses a file larger than the merge tool takes", () => {
+    expect(() => checkUnlock({ pages: 1, bytes: MAX_MERGE_BYTES })).not.toThrow();
+    expect(() => checkUnlock({ pages: 1, bytes: MAX_MERGE_BYTES + 1 })).toThrow("This PDF is over 200 MB, too much for this device.");
+  });
 });
