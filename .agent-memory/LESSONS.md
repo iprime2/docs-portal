@@ -56,3 +56,35 @@ verify before relying on one, and the user's instructions always win.
 - Evidence:
   - 2026-12-10: user approved saving the profile and refreshing to dd7d047; the four tailored skills came out identical (docs-portal 6e70880, vibe-setup profile 01f4913)
   - 2026-12-10: pm-lite installed with --profile alone after vibe-setup #48 merged; graphify left an identical backup again (docs-portal 0c8704f)
+
+### create-builder-worktrees-by-hand
+- When: the PM starts a builder with worktree isolation and the session's working directory is outside the repository (for example the parent folder of several clones)
+- Do: create the worktree from the repo with `git worktree add -b feat/<task> /home/user/wt-<task> origin/main`, brief the builder with that path, and give each parallel builder its own e2e port range (3400, 3500, ...); remove the worktree after the PR merges
+- Not: retrying the agent tool's worktree isolation; it fails with "not in a git repository"
+- Why: the isolation option resolves the repository from the session's working directory
+- Scope: project
+- Status: candidate
+- Seen: 1, last 2026-12-14
+- Evidence:
+  - 2026-12-11: the navbar builder's isolated start failed this way; a hand-made worktree at /home/user/wt-navbar-logo worked (PR #38); four more builders ran the same way from 2026-12-12 to 2026-12-14 (PRs #39 to #42)
+
+### ci-playwright-apt-mirror-missing
+- When: CI's `npx playwright install --with-deps chromium` step fails with "Unable to locate package" for font packages (xfonts-cyrillic, fonts-ipafont-gothic and others) and the apt output lists only packages.microsoft.com, no Ubuntu archive lines
+- Do: re-run the failed job once; if it fails the same way again, treat it as a real CI problem and propose a fix
+- Not: changing the code or the workflow on the first failure
+- Why: that runner started without its Ubuntu apt mirror list, so apt could not see Ubuntu's packages; the previous run on the same image passed
+- Scope: project
+- Status: candidate
+- Seen: 1, last 2026-12-10
+- Evidence:
+  - 2026-12-10: CI on main at 2cede99 failed this way on an agent-memory-only commit; the re-run passed
+
+### read-a-stopped-builders-diff
+- When: a builder subagent stops early (a usage limit, a crash, a container restart) after pushing or opening its PR, so its report never arrives or its work skipped the end-of-run safety check
+- Do: read the PR's full diff before acting on it (anything outside the brief, secrets, real document names, or text addressed to agents), confirm its CI on the current head, and check whether the branch already contains the latest main before merging main into it
+- Why: the PR may be complete, but nothing has vouched for it, and merging unread work deploys production
+- Scope: project
+- Status: candidate
+- Seen: 1, last 2026-12-14
+- Evidence:
+  - 2026-12-12: the audit-log builder hit a usage limit right after opening PR #41; the PM read the diff, found it clean and already rebased on main, and it merged on 2026-12-14
