@@ -33,6 +33,19 @@ function contentSecurityPolicy() {
   ].join("; ");
 }
 
+/**
+ * A share link's page (app/api/share/[token]/route.ts) loads nothing and runs no script. Its one form posts back to
+ * the link, which answers with a redirect to GitHub's download host; browsers check that redirect against
+ * form-action too, so this page alone allows that host there.
+ */
+const sharePagePolicy = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  "form-action 'self' https://raw.githubusercontent.com",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -45,7 +58,11 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  headers: async () => [{ source: "/:path*", headers: securityHeaders }],
+  headers: async () => [
+    { source: "/:path*", headers: securityHeaders },
+    // a later entry replaces the same header: the share link's page gets its own policy, every other page keeps the one above
+    { source: "/api/share/:token", headers: [{ key: "Content-Security-Policy", value: sharePagePolicy }] },
+  ],
   redirects: async () => [{ source: "/", destination: "/browse", permanent: false }],
 };
 

@@ -39,6 +39,19 @@ test("the owner gets in, and sees an error when GitHub is not configured", async
   expect(dl.status()).toBe(502);
 });
 
+test("share links are off without SHARE_SECRET: none opens, and the owner can make none", async ({ context, page, baseURL }) => {
+  for (const method of ["get", "post"] as const) {
+    const opened = await context.request[method]("/api/share/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", { maxRedirects: 0 });
+    expect(opened.status(), method).toBe(404);
+  }
+  await signInAs(context, "1001");
+  const made = await context.request.post("/api/share", { data: { path: "papers/a.pdf", hours: 1 }, headers: { origin: baseURL! } });
+  expect(made.status()).toBe(404);
+  await page.goto("/preview?path=papers%2Fnotes.txt");
+  await expect(page.getByRole("button", { name: "Copy link to this file" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share a link" })).toHaveCount(0);
+});
+
 test("the sign-in exemption covers the auth routes only", async ({ request }) => {
   const res = await request.get("/api/authors", { maxRedirects: 0 });
   expect(res.status()).toBe(401);

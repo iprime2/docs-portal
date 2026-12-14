@@ -7,6 +7,7 @@
 //   e2e/no-commits  the commit list answers 500 ("Recently changed" is left out)
 //   e2e/no-tree     the tree answers 500 (the app shows its error state)
 // Every API call must carry the fake token, as the app sends GITHUB_TOKEN.
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 const FAKE_TOKEN = "fake-github-token"; // playwright.config.ts gives the app this GITHUB_TOKEN
@@ -51,6 +52,12 @@ const COMMITS = [
   },
 ];
 
+/** Git's blob id for these bytes, as GitHub's tree gives it (share links name a file at one blob). */
+function blobSha(bytes: string | Buffer) {
+  const data = Buffer.from(bytes);
+  return createHash("sha1").update(`blob ${data.length}\0`).update(data).digest("hex");
+}
+
 function tree() {
   const dirs = new Set<string>();
   for (const path of Object.keys(FILES)) {
@@ -62,7 +69,7 @@ function tree() {
     truncated: false,
     tree: [
       ...[...dirs].map((path) => ({ path, type: "tree", mode: "040000" })),
-      ...Object.entries(FILES).map(([path, bytes]) => ({ path, type: "blob", mode: "100644", size: bytes?.length ?? 1 })),
+      ...Object.entries(FILES).map(([path, bytes]) => ({ path, type: "blob", mode: "100644", size: bytes?.length ?? 1, sha: blobSha(bytes ?? "") })),
     ],
   };
 }

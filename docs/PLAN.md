@@ -33,6 +33,12 @@ file, PDF and image previews, a folder as one zip, and later compress and conver
   `raw.githubusercontent.com`, with `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`.
   The link carries a short-lived token: it is never logged.
 - **Privacy:** `noindex`, security headers, no file paths or names in logs.
+- **Share links (optional, `SHARE_SECRET`):** the owner gives one file, at one version, for 1 h, 24 h or 7 d to
+  someone without an account. The link is an AES-256-GCM token, nothing is stored, so links can be cancelled only
+  all at once (change `SHARE_SECRET`). Opening one shows a page with one button, after checks that need no GitHub
+  call, and logs no open, so chat apps' link previews and mail scanners never fetch the file. The button posts
+  back; that checks the file against the snapshot and redirects like a download, so GitHub's link shows the
+  owner's username, the repository's name and the file's path. Every link made and every tap is in the audit log.
 
 ## Spike result (milestone 0, 2026-12-04)
 - The Contents API gives files over 1 MB no inline content, only a `download_url` with a short-lived token.
@@ -41,6 +47,13 @@ file, PDF and image previews, a folder as one zip, and later compress and conver
   enough.
 - GitHub's link answers `Access-Control-Allow-Origin: *`, so the browser can also fetch it through the
   redirect. Milestone 2 uses that for preview and zip, so they need no server bytes either.
+- For share links (2026-12-14, a throwaway private repository with made-up files; measured with a GitHub App
+  token, not the app's fine-grained token):
+  - The `download_url` token worked only for the exact path at the exact commit it was issued for. The same
+    token gave 404 for another path, for the same path at an older or a newer commit, for a branch name and for
+    `HEAD`.
+  - Lifetime: stops working about 5 minutes after it is issued (measured twice on 2026-12-14: 404 by 305 s and
+    by 6 min 19 s).
 
 ## Milestones
 | # | Scope |
@@ -53,12 +66,12 @@ file, PDF and image previews, a folder as one zip, and later compress and conver
 | 5 | UI on shadcn/ui, landing page and home screen; a self-hosting guide so anyone can run their own copy (built) |
 | 6 | Open source; uptime check; security checks on every pull request (built: `uptime.yml`, `security.yml`, SECURITY.md) |
 | 7 | Everyday use after launch (built: sign-in on Auth.js v5; previews of Markdown, CSV/TSV, Word and Excel, PDF page thumbnails, image zoom; finding things: recent files, pinned folders and files, recently changed files, sort by size or type, the "/" shortcut, search inside small text files; file actions: copy link, share, print, previous or next file, compress and convert over a preview, merge into one PDF; library overview: storage page, duplicates page; phone app: installable manifest, folder sidebar and Files button, readable folder stats; tests: a fake GitHub for end-to-end tests, route and proxy integration tests) |
+| 8 | Owner's "ask first" decisions (built: audit log in Vercel's logs, #41; expiring share links to one file. Uploads declined: the app stays read-only) |
 
-Out of scope for now: sharing links with other people, uploads into the documents repository, an audit log. Each would be
-an "ask first" change (see `security-and-hardening`).
+Decided by the owner (they were "ask first" changes, see `security-and-hardening`): the audit log and share links
+are built (milestone 8); uploads into the documents repository are declined, so the app stays read-only.
 
 ## Next step
-Nothing planned: milestones 0 to 7 are built. What remains are the "ask first" ideas above (sharing links with
-other people, uploads into the documents repository, an audit log); each is the owner's decision. The uptime
+Nothing planned: milestones 0 to 8 are built, and the "ask first" ideas are decided (above). The uptime
 check is built (`.github/workflows/uptime.yml`; README, "Operate it") and each owner turns it on with the
 `HEALTH_URL` secret.

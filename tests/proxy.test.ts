@@ -1,4 +1,8 @@
+import { readdirSync } from "node:fs";
+import { sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { encode } from "next-auth/jwt";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
@@ -10,6 +14,9 @@ vi.stubEnv("AUTH_URL", "http://localhost");
 vi.stubEnv("ALLOWED_GITHUB_ID", "1001");
 
 const { proxy, config } = await import("@/proxy");
+const nextConfig = (await import("@/next.config")).default;
+/** Whether the proxy runs for a URL, by Next.js's own matcher (the build adds `_next/data` and `.rsc` forms). */
+const gated = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig, url });
 
 let cookies: Record<string, string>;
 beforeAll(async () => {
@@ -61,8 +68,50 @@ describe("proxy", () => {
   });
 
   it("exempts only the public paths", () => {
-    const matcher = new RegExp(`^${config.matcher[0]}$`);
-    for (const open of ["/signin", "/api/health", "/api/auth/session", "/icon.svg", "/manifest.webmanifest"]) expect(matcher.test(open)).toBe(false);
-    for (const gated of ["/browse", "/preview", "/api/download", "/api/healthz", "/signin/x", "/api/health/x"]) expect(matcher.test(gated)).toBe(true);
+    for (const open of ["/signin", "/api/health", "/api/auth/session", "/icon.svg", "/manifest.webmanifest", "/api/share/AbC-12_x"]) expect(gated(open), open).toBe(false);
+    for (const path of ["/browse", "/preview", "/api/download", "/api/healthz", "/signin/x", "/api/health/x"]) expect(gated(path), path).toBe(true);
+  });
+
+  it("exempts a share link's path only: making a link, and every near miss, stays behind the gate", () => {
+    expect(gated("/api/share/AbC-12_x?x=1")).toBe(false);
+    for (const path of [
+      "/api/share",
+      "/api/share/",
+      "/api/share/x/",
+      "/api/share/x.rsc",
+      "/api/share/a.b",
+      "/api/share/a%2Fb",
+      "/api/share/..",
+      "/api/share/../browse",
+      "/API/share/x",
+      "/api/Share/x",
+      "/_next/data/made-up-build/api/share/x.json",
+      "/api/sharex",
+      "/api/sharex/abc",
+      "/api/shares/abc",
+      "/api/share/abc/def",
+      "/x/api/share/abc",
+      "/share/abc",
+    ]) {
+      expect(gated(path), path).toBe(true);
+    }
+  });
+
+  it("has no route under /api/share/ but the two the exemption is written for", () => {
+    // proxy.ts exempts any one segment after /api/share/: a new route there (a sibling of [token], or one in a
+    // route group) would be public without a session. Add one only with its own gate, then list it here.
+    const routes = (readdirSync(fileURLToPath(new URL("../app", import.meta.url)), { recursive: true }) as string[])
+      .filter((file) => /(^|[\\/])(route|page)\.[cm]?[jt]sx?$/.test(file))
+      .map((file) => file.split(sep).join("/"))
+      .filter((file) => /^api\/share(\/|$)/.test(file.split("/").filter((s) => !/^\(.*\)$|^@/.test(s)).join("/")));
+    expect(routes.sort()).toEqual(["api/share/[token]/route.ts", "api/share/route.ts"]);
+  });
+
+  it.each([undefined, "other", "forged"] as const)("refuses %s with 401 when making a share link, or on a near miss of the link path", async (who) => {
+    for (const path of ["/api/share", "/api/sharex/abc", "/api/share/abc/def"]) {
+      const res = await call(path, who);
+      expect(res.status, path).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
   });
 });

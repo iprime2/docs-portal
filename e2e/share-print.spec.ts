@@ -137,6 +137,7 @@ test("folds the actions into a More menu on a phone", async ({ browser }) => {
   for (const name of ["Pin to home", "Share", "Print", "Copy link to this file", "Compress or convert"]) {
     await expect(page.getByRole("button", { name })).toBeVisible();
   }
+  await expect(page.getByRole("button", { name: "Share a link" })).toHaveCount(0); // no SHARE_SECRET in this app
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
   await expect(more).toBeFocused();
