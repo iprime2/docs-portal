@@ -2,7 +2,8 @@
 
 A private, phone-friendly portal for your own documents. You keep the files in a private GitHub repository;
 this app lets you sign in and **browse, search, preview and download** them in seconds, **zip a whole folder**,
-and **compress or convert** PDFs and photos on your device. Only your GitHub account can get in.
+and **compress or convert** PDFs and photos on your device. Only your GitHub account can get in; the one
+exception is a file you choose to share by an expiring link (off unless you turn it on).
 
 You run your own copy: fork this repository, deploy it to Vercel's free plan, and point it at your documents
 repository. Setup takes about 15 minutes and needs no server or database.
@@ -12,7 +13,8 @@ repository. Setup takes about 15 minutes and needs no server or database.
   that one repository. It never writes, uploads or deletes anything, and shares a file only when you make a share
   link for it.
 - **Only you can sign in.** Sign-in is with GitHub, and the app lets in exactly one numeric GitHub user ID. Every
-  other account is turned away, and every page and download checks again on the server.
+  other account is turned away, and every page and download checks again on the server. The one exception is a
+  share link you make: it opens its one file for anyone who has it, without signing in, until it stops.
 - **Files never pass through the app's server.** Your browser downloads each file straight from GitHub through a
   short-lived link. Previews, folder zips and compress/convert all happen in your browser; nothing is sent to any
   other service.
@@ -21,10 +23,11 @@ repository. Setup takes about 15 minutes and needs no server or database.
   listed or served. You can hide more with `DENY_PATTERNS`.
 - **Share links are off unless you turn them on.** With `SHARE_SECRET` set, you can make a link to one file that
   anyone who has it can open, without signing in, for 1 hour, 24 hours or 7 days. The link is encrypted and names
-  nothing; it opens only that version of the file, and only while the file is still listed. To keep the bytes out
-  of the app, opening it sends the person's browser to GitHub's own short-lived download link, **which shows your
-  GitHub username, your documents repository's name and the file's path**. You can't cancel one link, only all of
-  them at once. Every link made and every open is in the audit log. See "Share a file".
+  nothing; it opens only that version of the file, and only while the file is still listed. Opening it shows a
+  page with one button; to keep the bytes out of the app, tapping it sends the person's browser to GitHub's own
+  short-lived download link, **which shows your GitHub username, your documents repository's name and the file's
+  path**. You can't cancel one link, only all of them at once. Every link made and every tap is in the audit log.
+  See "Share a file".
 - **The settings live in Vercel, not in the code.** Your token, secrets and user ID are environment variables
   that only your production deployment can read.
 
@@ -95,7 +98,7 @@ In your Vercel project: **Settings → Environment Variables**. Add each variabl
 | `GITHUB_TOKEN` | the fine-grained token (step 6) |
 | `DOCS_REPO` | your documents repository as `owner/name`, for example `your-username/my-documents` |
 | `DENY_PATTERNS` | optional: more files to hide, as comma-separated patterns, for example `**/old/**,*.kdbx` |
-| `SHARE_SECRET` | optional, turns on share links (see "Share a file"): another long random string, made the same way as `AUTH_SECRET` but not the same value. Leave it unset to keep sharing off |
+| `SHARE_SECRET` | optional, turns on share links (see "Share a file"): another long random string, made the same way as `AUTH_SECRET` but not the same value (if it is the same, sharing stays off). Leave it unset to keep sharing off |
 
 Leave `AUTH_URL` unset on Vercel; it is only for running the app on your own computer. A deployment set up
 before the move to Auth.js v5 may still use `NEXTAUTH_SECRET`; it keeps working.
@@ -122,7 +125,7 @@ your token. A preview without settings simply cannot sign in or list files.
 | A file is missing from the list | It is hidden by the built-in rules or `DENY_PATTERNS` | Rename it, or change `DENY_PATTERNS` |
 | A preview deployment cannot sign in | Expected: settings are for Production only | Use your production address |
 | A share link answers "Not found" | It expired; the file was changed, renamed, moved, deleted or hidden since; or `SHARE_SECRET` was changed or removed | Make a new link. The audit log's `share_refused` line says which (`reason`) |
-| No "Share a link" in a file's menu | `SHARE_SECRET` is unset, shorter than 32 characters, or was added after the last deploy | Set it (step 7), then redeploy |
+| No "Share a link" in a file's menu | `SHARE_SECRET` is unset, shorter than 32 characters, the same as `AUTH_SECRET`, or was added after the last deploy | Set it (step 7), then redeploy |
 
 ## Share a file (optional)
 Give someone without an account one file, for a while.
@@ -131,16 +134,28 @@ Give someone without an account one file, for a while.
    then redeploy.
 2. **Make a link:** open the file, then **Share a link** (on a phone, behind **⋮**), and choose **1 hour**,
    **24 hours** or **7 days**. The link is copied; paste it into a message. The app says until when it works.
-3. **What they get:** their browser downloads the file. On the way it goes to GitHub's own download link, which
-   shows your GitHub username, your documents repository's name and the file's path (that link itself works only
-   for a short time). Don't share a file whose name or folder you would not show them.
-4. **When it stops:** at the time shown, or sooner if the file is changed, renamed, moved, deleted or hidden (the
-   link opens only the version you shared). It then answers "Not found", whatever the reason.
+3. **What they get:** a page that says "A file was shared with you." and nothing else, with one button, **Open
+   the file**. Tapping it downloads the file. On the way it goes to GitHub's own download link, which shows your
+   GitHub username, your documents repository's name and the file's path (GitHub's link works only for that one
+   file at that one version, and stops working about 5 minutes after it is issued). Don't share a file whose name
+   or folder you would not show them.
+4. **When it stops:** at the time shown. It also stops if the file is changed, renamed, moved, deleted or hidden
+   (the link opens only the version you shared), though that can take up to about a minute: each server instance
+   reads your file list at most once a minute. It then answers "Not found", whatever the reason (for a changed or
+   removed file, when the button is tapped).
 5. **Cancel links:** one link can't be cancelled on its own. To cancel **every** link at once, change
    `SHARE_SECRET` in Vercel (or remove it, which also turns sharing off) and redeploy.
 
 Anyone who gets the link, from the person you sent it to or from their chat history, can open the file until it
-stops. Chat apps may open a link to show a preview; that counts as an open in the audit log.
+stops. Chat apps and mail scanners that open a link to preview or check it get only the page: they never reach the
+file, and nothing is logged as an open.
+
+**GitHub's rate limit.** Each tap asks GitHub for a download link, out of the same allowance your own browsing uses
+(about 5,000 requests an hour for your token). Someone who has a valid link and taps it over and over, or scripts
+it, can use that up, and the app then answers "Could not reach GitHub" until the hour is over. To guard against it,
+add a rate-limit rule in Vercel's Firewall (the project → **Firewall** → new rule) for requests whose path starts
+with `/api/share/`, generous enough for a person (for example 20 requests a minute per IP) and blocking the rest.
+If it happens anyway, changing `SHARE_SECRET` and redeploying stops it at once, and cancels every link.
 
 ## Custom domain (optional)
 In Vercel: **Settings → Domains → Add**. Then change the OAuth app's Homepage URL and callback URL to the new
@@ -188,8 +203,8 @@ settings stay in Vercel. Glance at the new commits first.
   | `download_missing` | A path that is not a listed file: renamed, deleted, or a guess. |
   | `download_failed` | GitHub failed or did not answer; `status` is GitHub's HTTP status (504: no answer in time), or absent for an error in the app. |
   | `share_created` | You made a share link; `hours` is how long it works (1, 24 or 168). |
-  | `share_opened` | Someone opened a share link and was sent to the file: the person, or a chat app making a preview. |
-  | `share_refused` | A share link was refused with "Not found". `reason`: `expired`; `changed` (the file's content changed); `missing` (renamed, moved, deleted or hidden); `invalid` (not a link this app made with the current `SHARE_SECRET`: mistyped, cut short, guessed, or from before a change of it); `off` (no `SHARE_SECRET`). A `ref` is there when the link named a file. |
+  | `share_opened` | Someone tapped **Open the file** on a share link's page and was sent to the file. Only opening the page (a chat app's preview, a mail scanner) logs nothing. |
+  | `share_refused` | A share link was refused with "Not found". `reason`: `expired`; `changed` (the file's content changed); `missing` (renamed, moved, deleted or hidden); `invalid` (not a link this app made with the current `SHARE_SECRET`: mistyped, cut short, guessed, or from before a change of it); `off` (no usable `SHARE_SECRET`: unset, shorter than 32 characters, or the same as `AUTH_SECRET`). A `ref` is there when the link named a file. |
   | `share_failed` | A good share link, but GitHub failed or did not answer; `status` as for `download_failed`. |
 
   **Which file is a `ref`?** The first 16 hex characters of an HMAC-SHA256 of the file's path, keyed from
@@ -204,9 +219,13 @@ settings stay in Vercel. Glance at the new commits first.
   node -e 'const c=require("node:crypto"),k=c.createHmac("sha256",process.env.AUTH_SECRET).update("audit-ref").digest();console.log(c.createHmac("sha256",k).update(process.argv[1]).digest("hex").slice(0,16))' "Folder/file name.pdf"
   ```
 - **Cancel every share link:** change `SHARE_SECRET` in Vercel (or remove it to turn sharing off) and redeploy.
+  A deployment keeps the settings it was built with, so promoting or rolling back to one built before the change
+  brings the old `SHARE_SECRET` back, and every link it cancelled works again (see Rollback).
 - **Sign everyone out:** rotate `AUTH_SECRET` (or `NEXTAUTH_SECRET`, if that is the one set) in Vercel and redeploy; every session ends at once. If your
   GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app.
-- **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**.
+- **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**. If you changed
+  `SHARE_SECRET` to cancel share links, promote only a deployment built after that change. If you must roll back
+  past it, then change (or remove) `SHARE_SECRET` again and redeploy.
 
 ## Security checks
 Every pull request runs the `Security` workflow next to CI: dependency checks (registry, hashes, signatures, known

@@ -2,7 +2,9 @@
 
 ## The product
 A private web app, for its owner only, to browse, search, preview, download, compress and convert the files of a
-private GitHub repository of documents (named by `DOCS_REPO`; "the documents repository" below). Open source:
+private GitHub repository of documents (named by `DOCS_REPO`; "the documents repository" below). The one exception,
+approved by the owner and off unless `SHARE_SECRET` is set: a file the owner shares by an expiring link opens for
+whoever has the link. Open source:
 each owner deploys their own copy (README, "Set it up for yourself"). The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 - **Stack:** Next.js (App Router) + TypeScript + Tailwind; Auth.js with GitHub sign-in, allowlisted by the
@@ -10,7 +12,7 @@ each owner deploys their own copy (README, "Set it up for yourself"). The plan i
   with a read-only token scoped to the documents repository's contents; Vercel; Vitest for unit tests, Playwright for end-to-end
   tests. The backend is the Next.js route handlers and server components: no separate server.
 - **Stage:** greenfield. Good means the owner finds and downloads any document from a phone in about 10 s,
-  and nobody else gets in.
+  and nobody else gets in (except to a file the owner shares by an expiring link).
 - **Targets:** security first; pages in under 2 s; downloads up to about 30 MB; about 99% availability;
   no backups (the documents repository is the source of truth). The app is read-only over it.
 
@@ -29,8 +31,12 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   public page (sign-in and Auth.js's error page); `app/icon.svg`, `app/apple-icon.png`, `public/icon-192.png`,
   `public/icon-512.png` and `app/manifest.ts` (`/manifest.webmanifest`, "Add to Home Screen" opens `/browse`
   standalone; no service worker, nothing cached offline) are public too, and so is `app/api/share/[token]/route.ts`
-  (a share link: one listed file at one blob sha until it expires, a 302 to GitHub's link, every refusal the same
-  404; the proxy lets through exactly one base64url segment after `/api/share/`). `app/api/share/route.ts` makes
+  (a share link: one listed file at one blob sha until it expires, every refusal the same 404; the proxy lets
+  through exactly one base64url segment after `/api/share/`, and `tests/proxy.test.ts` fails if any other route
+  answers there. GET, and so HEAD, checks only the token and the path rules, never calls GitHub or logs an open, and answers a page
+  with one button, so link previewers and mail scanners never reach the file; the button POSTs back, which checks
+  the file against the snapshot and answers 302 to GitHub's link. That page has its own CSP in `next.config.ts`,
+  whose `form-action` allows GitHub's download host for the redirect). `app/api/share/route.ts` makes
   links: owner only, and only from this site's own pages (`Origin` must name the host). The
   sign-in page says nothing about whose library it is or what is in it, and loads nothing from other sites (e2e).
 - UI: shadcn/ui ("new-york", neutral), its source owned in `components/ui/` (only what is used; changed from
@@ -66,7 +72,7 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   `/api/health` every 15 minutes once the `HEALTH_URL` repository secret is set). Pin every action to a full commit
   SHA with its version in a comment; `.github/dependabot.yml` keeps them and npm packages current.
 - `.npmrc` turns dependency install scripts off; a dependency that needs one is an "ask first" change.
-- Settings are environment variables, listed in `.env.example` (`SHARE_SECRET` is optional: share links are off without it, and it is never derived from `AUTH_SECRET`).
+- Settings are environment variables, listed in `.env.example` (`SHARE_SECRET` is optional: share links are off without it or when it equals `AUTH_SECRET`, and it is never derived from `AUTH_SECRET`).
 
 ## How we work
 - Feature branch, pull request into `main`; CI runs lint, type checks and tests on every PR; Vercel builds a
