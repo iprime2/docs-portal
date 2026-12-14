@@ -62,7 +62,22 @@ describe("proxy", () => {
 
   it("exempts only the public paths", () => {
     const matcher = new RegExp(`^${config.matcher[0]}$`);
-    for (const open of ["/signin", "/api/health", "/api/auth/session", "/icon.svg", "/manifest.webmanifest"]) expect(matcher.test(open)).toBe(false);
-    for (const gated of ["/browse", "/preview", "/api/download", "/api/healthz", "/signin/x", "/api/health/x"]) expect(matcher.test(gated)).toBe(true);
+    for (const open of ["/signin", "/api/health", "/api/auth/session", "/icon.svg", "/manifest.webmanifest", "/api/share/AbC-12_x"]) expect(matcher.test(open), open).toBe(false);
+    for (const gated of ["/browse", "/preview", "/api/download", "/api/healthz", "/signin/x", "/api/health/x"]) expect(matcher.test(gated), gated).toBe(true);
+  });
+
+  it("exempts a share link's path only: making a link, and every near miss, stays behind the gate", () => {
+    const matcher = new RegExp(`^${config.matcher[0]}$`);
+    for (const gated of ["/api/share", "/api/share/", "/api/sharex", "/api/sharex/abc", "/api/shares/abc", "/api/share/abc/", "/api/share/abc/def", "/api/share/a.b", "/api/share/a%2Fb", "/api/share/..", "/x/api/share/abc", "/share/abc"]) {
+      expect(matcher.test(gated), gated).toBe(true);
+    }
+  });
+
+  it.each([undefined, "other", "forged"] as const)("refuses %s with 401 when making a share link, or on a near miss of the link path", async (who) => {
+    for (const path of ["/api/share", "/api/sharex/abc", "/api/share/abc/def"]) {
+      const res = await call(path, who);
+      expect(res.status, path).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
   });
 });

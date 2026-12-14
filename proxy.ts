@@ -13,6 +13,8 @@ export const proxy = auth((req) => {
   return NextResponse.redirect(signIn);
 });
 
+// Public: the sign-in routes and page, the health check, a share link (`/api/share/<token>`, one base64url
+// segment; making one stays gated) and the app icons.
 export const config = {
-  matcher: ["/((?!api/auth/|api/health$|signin$|_next/static|_next/image|icon\\.svg$|apple-icon\\.png$|icon-(?:192|512)\\.png$|manifest\\.webmanifest$).*)"],
+  matcher: ["/((?!api/auth/|api/health$|api/share/[A-Za-z0-9_-]+$|signin$|_next/static|_next/image|icon\\.svg$|apple-icon\\.png$|icon-(?:192|512)\\.png$|manifest\\.webmanifest$).*)"],
 };

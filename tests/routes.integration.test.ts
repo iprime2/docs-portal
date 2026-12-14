@@ -2,9 +2,11 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { auditRef } from "@/lib/audit";
 import { clearChangesCache, clearSnapshotCache } from "@/lib/github";
+import { createShareToken, openShareToken } from "@/lib/share";
 
-// The download and health route handlers and the sign-in callback with the real lib/auth.ts, lib/owner.ts,
-// lib/github.ts and lib/audit.ts: only Auth.js's session lookup and the network (fetch) are stubbed. Made-up files only.
+// The download, share and health route handlers and the sign-in callback with the real lib/auth.ts, lib/owner.ts,
+// lib/github.ts, lib/share.ts and lib/audit.ts: only Auth.js's session lookup and the network (fetch) are stubbed.
+// Made-up files only.
 
 const session = vi.hoisted(() => vi.fn());
 type SignIn = (params: { account: { provider: string } | null; profile?: Record<string, unknown> }) => unknown;
@@ -21,6 +23,8 @@ vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typ
 
 const download = (await import("@/app/api/download/route")).GET;
 const health = (await import("@/app/api/health/route")).GET;
+const openShare = (await import("@/app/api/share/[token]/route")).GET;
+const createShare = (await import("@/app/api/share/route")).POST;
 
 const TOKEN = "made-up-token-1234";
 const HEAD = "e".repeat(40);
@@ -31,7 +35,9 @@ const TREE = [
   ["papers/.hidden.txt", "100644"], // denied by default
   ["papers/link.txt", "120000"], // a symlink: never listed
   ["readme.txt", "100644"],
-].map(([path, mode]) => ({ path, mode, type: "blob", size: 10 }));
+].map(([path, mode], i) => ({ path, mode, type: "blob", size: 10, sha: String(i + 1).repeat(40) }));
+const NOTES_SHA = "1".repeat(40);
+const SHARE_SECRET = "made-up-share-link-key-0123456789abcdef";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 let fetch: ReturnType<typeof vi.fn<Fetch>>;
@@ -54,6 +60,9 @@ const line = (event: string, extra: Record<string, unknown> = {}) => ({ audit: 1
 const get = (query: string) => download(new NextRequest(`http://localhost/api/download${query}`));
 const as = (githubId?: string) => session.mockResolvedValue(githubId === undefined ? null : { user: {}, expires: "2099-01-01", githubId });
 
+/** Every share token handed out in a test, so afterEach can check none was logged. */
+const issued: string[] = [];
+
 let spies: MockInstance[];
 beforeEach(() => {
   vi.stubEnv("GITHUB_TOKEN", TOKEN);
@@ -62,6 +71,7 @@ beforeEach(() => {
   vi.stubEnv("DENY_PATTERNS", "");
   vi.stubEnv("GITHUB_API_URL", "");
   vi.stubEnv("AUTH_SECRET", "made-up-auth-secret");
+  vi.stubEnv("SHARE_SECRET", SHARE_SECRET);
   clearSnapshotCache();
   clearChangesCache();
   failing = null;
@@ -74,7 +84,8 @@ beforeEach(() => {
 afterEach(() => {
   // whatever happened, nothing logged carries a path, a file name, the token or GitHub's link
   const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls), (_, v) => (v instanceof Error ? `${v.message} ${v.stack}` : v));
-  expect(logged).not.toMatch(/papers|notes|secret|readme|\.\.|made-up-token|link-token|raw\.githubusercontent/);
+  expect(logged).not.toMatch(/papers|notes|secret|readme|\.\.|made-up-token|link-token|raw\.githubusercontent|made-up-share|api\/share/);
+  for (const token of issued.splice(0)) expect(logged).not.toContain(token);
   spies.forEach((s) => s.mockRestore());
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -221,6 +232,255 @@ describe("GET /api/download", () => {
     vi.stubEnv("GITHUB_API_URL", "https://evil.example");
     expect((await get("?path=papers%2Fnotes.txt")).status).toBe(302);
     expect(fetch.mock.calls.every(([url]) => url.startsWith("https://api.github.com/"))).toBe(true);
+  });
+});
+
+const SITE = "http://localhost";
+const open = (token: string) => openShare(new NextRequest(`${SITE}/api/share/${token}`), { params: Promise.resolve({ token }) });
+/** A token made by the real lib/share.ts with the test's SHARE_SECRET, without the create route. */
+const tokenFor = (path: string, sha = NOTES_SHA, now = Date.now(), secret = SHARE_SECRET) => {
+  const { token } = createShareToken(path, sha, 1, now, secret);
+  issued.push(token);
+  return token;
+};
+/** Status, body and headers: what a visitor can tell responses apart by. */
+const seen = async (res: Response) => ({ status: res.status, body: await res.text(), headers: [...res.headers] });
+
+describe("GET /api/share/[token]", () => {
+  it.each([
+    ["signed out", undefined],
+    ["another GitHub account", "2002"],
+  ])("sends anyone with a good link to GitHub's link for that file, %s, without looking at the session", async (_, id) => {
+    as(id);
+    const res = await open(tokenFor("papers/notes.txt"));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(LINK);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("x-robots-tag")).toMatch(/^noindex/);
+    expect(session).not.toHaveBeenCalled();
+    expect(contentsCalls().map(([url]) => url)).toEqual([`https://api.github.com/repos/e2e/docs/contents/papers/notes.txt?ref=${HEAD}`]);
+    expect(audits()).toEqual([line("share_opened", { ref: auditRef("papers/notes.txt") })]);
+  });
+
+  const refusals: [string, () => string, string, string | null, "none" | "snapshot"][] = [
+    ["a made-up token", () => "x", "invalid", null, "none"],
+    ["a token of junk", () => "A".repeat(120), "invalid", null, "none"],
+    ["a token with a changed byte", () => {
+      const raw = Buffer.from(tokenFor("papers/notes.txt"), "base64url");
+      raw[20] ^= 1;
+      return raw.toString("base64url");
+    }, "invalid", null, "none"],
+    ["a token made with another key", () => tokenFor("papers/notes.txt", NOTES_SHA, Date.now(), "another-made-up-share-key-0123456789ab"), "invalid", null, "none"],
+    ["an expired link", () => tokenFor("papers/notes.txt", NOTES_SHA, Date.now() - 3_601_000), "expired", "papers/notes.txt", "none"],
+    ["an unsafe path", () => tokenFor("papers/../readme.txt"), "invalid", null, "none"],
+    ["a deny-listed file", () => tokenFor("papers/my-secret.txt", "2".repeat(40)), "missing", "papers/my-secret.txt", "none"],
+    ["a file no longer listed", () => tokenFor("papers/gone.txt"), "missing", "papers/gone.txt", "snapshot"],
+    ["a symlink", () => tokenFor("papers/link.txt", "4".repeat(40)), "missing", "papers/link.txt", "snapshot"],
+    ["a file whose content changed", () => tokenFor("papers/notes.txt", "f".repeat(40)), "changed", "papers/notes.txt", "snapshot"],
+  ];
+
+  it.each(refusals)("refuses %s with the same plain 404 as every other refusal, and one share_refused line", async (_, token, reason, path, calls) => {
+    const reference = await seen(await open("x"));
+    spies[3].mockClear();
+    fetch.mockClear();
+    const res = await open(token());
+    expect(await seen(res)).toEqual(reference);
+    expect(reference.status).toBe(404);
+    expect(reference.body).toBe("Not found");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("location")).toBeNull();
+    expect(contentsCalls()).toEqual([]);
+    if (calls === "none") expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([line("share_refused", path ? { reason, ref: auditRef(path) } : { reason })]);
+    expect(session).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["unset", ""],
+    ["shorter than 32 characters", SHARE_SECRET.slice(0, 31)],
+  ])("refuses every link with the same 404 when SHARE_SECRET is %s, never falling back to AUTH_SECRET", async (_, secret) => {
+    const good = tokenFor("papers/notes.txt");
+    const reference = await seen(await open("x"));
+    spies[3].mockClear();
+    vi.stubEnv("SHARE_SECRET", secret);
+    vi.stubEnv("AUTH_SECRET", SHARE_SECRET);
+    expect(await seen(await open(good))).toEqual(reference);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([line("share_refused", { reason: "off" })]);
+  });
+
+  it.each([
+    ["the tree", /\/git\/trees\//],
+    ["the download link", /\/contents\//],
+  ])("answers 502 when GitHub fails on %s, after one retry, and logs share_failed", async (_, what) => {
+    failing = what;
+    const res = await open(tokenFor("papers/notes.txt"));
+    expect(res.status).toBe(502);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("location")).toBeNull();
+    expect(fetch.mock.calls.filter(([url]) => what.test(url))).toHaveLength(2);
+    expect(audits()).toEqual([line("share_failed", { ref: auditRef("papers/notes.txt"), status: 500 })]);
+  });
+
+  it("answers 502 and redirects nowhere when GitHub's answer points to another host", async () => {
+    fetch = github({ contents: () => Response.json({ type: "file", download_url: "https://evil.example/papers/notes.txt" }) });
+    vi.stubGlobal("fetch", fetch);
+    const res = await open(tokenFor("papers/notes.txt"));
+    expect(res.status).toBe(502);
+    expect(res.headers.get("location")).toBeNull();
+    expect(audits()).toEqual([line("share_failed", { ref: auditRef("papers/notes.txt"), status: 502 })]);
+  });
+
+  it("answers as usual when writing the audit line fails", async () => {
+    spies[3].mockImplementation(() => {
+      throw new Error("stdout closed");
+    });
+    expect((await open(tokenFor("papers/notes.txt"))).status).toBe(302);
+    expect((await open("x")).status).toBe(404);
+  });
+});
+
+describe("POST /api/share", () => {
+  const post = (body: unknown, headers: Record<string, string> = { origin: SITE, host: "localhost" }) =>
+    createShare(
+      new NextRequest(`${SITE}/api/share`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      }),
+    );
+  /** The token in a link the route returned, kept for afterEach's log check. */
+  const tokenOf = (url: string) => {
+    const token = new URL(url).pathname.replace("/api/share/", "");
+    issued.push(token);
+    return token;
+  };
+
+  it.each([1, 24, 168])("makes the owner a link of %i hours to a listed file, on this site", async (hours) => {
+    const before = Date.now();
+    const res = await post({ path: "papers/notes.txt", hours });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const { url, expires } = await res.json();
+    expect(url).toMatch(/^http:\/\/localhost\/api\/share\/[A-Za-z0-9_-]+$/);
+    expect(url).not.toMatch(/papers|notes/);
+    expect(expires).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000 + hours * 3_600_000);
+    expect(expires).toBeLessThanOrEqual(Date.now() + hours * 3_600_000);
+    expect(openShareToken(tokenOf(url))).toEqual({ ok: true, path: "papers/notes.txt", sha: NOTES_SHA });
+    expect(contentsCalls()).toEqual([]); // no GitHub link is made, or sent to the browser
+    expect(audits()).toEqual([line("share_created", { ref: auditRef("papers/notes.txt"), hours })]);
+  });
+
+  it("makes a link that a signed-out visitor can open", async () => {
+    const { url } = await (await post({ path: "papers/notes.txt", hours: 24 })).json();
+    as(undefined);
+    const res = await open(tokenOf(url));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(LINK);
+    expect(audits().map((l) => l.event)).toEqual(["share_created", "share_opened"]);
+  });
+
+  it("builds the link on the address the owner is using, behind a proxy", async () => {
+    const res = await post({ path: "papers/notes.txt", hours: 1 }, { origin: "https://docs.example", host: "internal:3000", "x-forwarded-host": "docs.example" });
+    expect(res.status).toBe(200);
+    expect(tokenOf((await res.json()).url)).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+
+  it.each([
+    ["signed out", undefined],
+    ["another GitHub account", "2002"],
+    ["a session without an account ID", ""],
+  ])("refuses %s with 401 before calling GitHub", async (_, id) => {
+    as(id);
+    const res = await post({ path: "papers/notes.txt", hours: 1 });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it.each([
+    ["another site", { origin: "https://evil.example", host: "localhost" }],
+    ["another port", { origin: "http://localhost:3000", host: "localhost" }],
+    ["a look-alike host", { origin: "http://localhost.evil.example", host: "localhost" }],
+    ["no Origin", { host: "localhost" }],
+    ["a null Origin", { origin: "null", host: "localhost" }],
+    ["a malformed Origin", { origin: "not a url", host: "localhost" }],
+    ["an Origin with a path", { origin: "http://localhost/x", host: "localhost" }],
+    ["a forwarded host that is not the Origin", { origin: "http://localhost", host: "localhost", "x-forwarded-host": "evil.example" }],
+  ])("refuses a request from %s with 403, even from the owner, before calling GitHub", async (_, headers) => {
+    const res = await post({ path: "papers/notes.txt", hours: 1 }, headers as Record<string, string>);
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it.each([
+    ["no lifetime", { path: "papers/notes.txt" }],
+    ["2 hours", { path: "papers/notes.txt", hours: 2 }],
+    ["30 days", { path: "papers/notes.txt", hours: 720 }],
+    ["no time at all", { path: "papers/notes.txt", hours: 0 }],
+    ["a lifetime as text", { path: "papers/notes.txt", hours: "24" }],
+    ["a body that is not JSON", "path=papers/notes.txt&hours=1"],
+    ["a JSON array", ["papers/notes.txt", 1]],
+    ["JSON null", "null"],
+  ])("refuses %s with 400 and makes no link", async (_, body) => {
+    const res = await post(body);
+    expect(res.status).toBe(400);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it.each([
+    ["no path", { hours: 1 }, false],
+    ["a path that is not text", { path: ["papers/notes.txt"], hours: 1 }, false],
+    ["a parent segment", { path: "papers/../readme.txt", hours: 1 }, false],
+    ["a denied file", { path: "papers/my-secret.txt", hours: 1 }, false],
+    ["a hidden file", { path: "papers/.hidden.txt", hours: 1 }, false],
+    ["an unlisted file", { path: "papers/gone.txt", hours: 1 }, true],
+    ["a symlink", { path: "papers/link.txt", hours: 1 }, true],
+    ["a folder", { path: "papers", hours: 1 }, true],
+  ])("refuses %s with 404 and makes no link", async (_, body, listed) => {
+    const res = await post(body);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(contentsCalls()).toEqual([]);
+    if (!listed) expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it("refuses a listed file whose blob sha GitHub did not give, so a link always names one version", async () => {
+    const base = github();
+    fetch = vi.fn<Fetch>(async (url, init) =>
+      url.includes("/git/trees/") ? Response.json({ truncated: false, tree: TREE.map((e) => ({ ...e, sha: undefined })) }) : base(url, init),
+    );
+    vi.stubGlobal("fetch", fetch);
+    expect((await post({ path: "papers/notes.txt", hours: 1 })).status).toBe(404);
+    expect(audits()).toEqual([]);
+  });
+
+  it.each([
+    ["unset", ""],
+    ["too short", "x".repeat(31)],
+  ])("answers 404 and makes no link when SHARE_SECRET is %s", async (_, secret) => {
+    vi.stubEnv("SHARE_SECRET", secret);
+    vi.stubEnv("AUTH_SECRET", SHARE_SECRET);
+    const res = await post({ path: "papers/notes.txt", hours: 1 });
+    expect(res.status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(audits()).toEqual([]);
+  });
+
+  it("answers 502 and makes no link when GitHub fails", async () => {
+    failing = /\/git\/trees\//;
+    const res = await post({ path: "papers/notes.txt", hours: 1 });
+    expect(res.status).toBe(502);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.text()).not.toMatch(/api\/share/);
+    expect(audits()).toEqual([]);
   });
 });
 
