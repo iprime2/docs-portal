@@ -5,7 +5,8 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
  * AES-256-GCM over `{"v":1,"path":…,"sha":…,"exp":…}` (`sha`: the file's git blob id; `exp`: Unix seconds),
  * keyed by HKDF-SHA256 from SHARE_SECRET with the label "share-link-v1", sent as base64url(iv ‖ ciphertext ‖ tag).
  * Nothing is stored: a link can't be cancelled on its own, only all at once by changing SHARE_SECRET.
- * Never derived from AUTH_SECRET, and off (every token refused) without a SHARE_SECRET of 32+ characters.
+ * Never derived from AUTH_SECRET, and off (every token refused) without a SHARE_SECRET of 32+ characters, or when
+ * it is the same as AUTH_SECRET (or NEXTAUTH_SECRET).
  */
 
 /** The only lifetimes a link may have, in hours: 1 hour, 24 hours, 7 days. */
@@ -28,10 +29,11 @@ export function isShareHours(hours: unknown): hours is ShareHours {
 
 function key(secret: string | undefined): Buffer | null {
   if (!secret || secret.length < MIN_SECRET) return null;
+  if (secret === process.env.AUTH_SECRET || secret === process.env.NEXTAUTH_SECRET) return null; // one leaked value must not open both
   return Buffer.from(hkdfSync("sha256", secret, "", "share-link-v1", 32));
 }
 
-/** Whether share links are on: SHARE_SECRET is set and at least 32 characters long. */
+/** Whether share links are on: SHARE_SECRET is set, at least 32 characters long, and not the auth secret. */
 export function sharingEnabled(secret = process.env.SHARE_SECRET): boolean {
   return key(secret) !== null;
 }

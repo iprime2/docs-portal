@@ -39,6 +39,15 @@ describe("sharingEnabled", () => {
     expect(() => createShareToken(PATH, SHA, 1, NOW)).toThrow();
     expect(openShareToken(seal({ v: 1, path: PATH, sha: SHA, exp: NOW / 1000 + 60 }), NOW)).toEqual({ ok: false, reason: "off" });
   });
+
+  it.each(["AUTH_SECRET", "NEXTAUTH_SECRET"])("is off when SHARE_SECRET is the same as %s, so one leaked value never opens both", (name) => {
+    vi.stubEnv(name, SECRET);
+    expect(sharingEnabled()).toBe(false);
+    expect(() => createShareToken(PATH, SHA, 1, NOW)).toThrow();
+    expect(openShareToken(seal({ v: 1, path: PATH, sha: SHA, exp: NOW / 1000 + 60 }), NOW)).toEqual({ ok: false, reason: "off" });
+    vi.stubEnv(name, `${SECRET}-other`);
+    expect(sharingEnabled()).toBe(true);
+  });
 });
 
 describe("isShareHours", () => {
