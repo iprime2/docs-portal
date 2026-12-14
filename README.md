@@ -2,7 +2,8 @@
 
 A private, phone-friendly portal for your own documents. You keep the files in a private GitHub repository;
 this app lets you sign in and **browse, search, preview and download** them in seconds, **zip a whole folder**,
-and **compress or convert** PDFs and photos on your device. Only your GitHub account can get in.
+and **compress or convert** PDFs and photos, or **remove a PDF's password**, on your device. Only your GitHub
+account can get in.
 
 You run your own copy: fork this repository, deploy it to Vercel's free plan, and point it at your documents
 repository. Setup takes about 15 minutes and needs no server or database.
