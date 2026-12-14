@@ -131,7 +131,8 @@ your token. A preview without settings simply cannot sign in or list files.
 Give someone without an account one file, for a while.
 
 1. **Turn it on once:** add `SHARE_SECRET` in Vercel (step 7; for example the output of `openssl rand -base64 32`),
-   then redeploy.
+   then redeploy. Check that deploy, and each later update: `curl -sI https://your-docs.vercel.app/api/share/x` (with
+   your SITE) should show exactly one `content-security-policy` header, starting `default-src 'none'`.
 2. **Make a link:** open the file, then **Share a link** (on a phone, behind **⋮**), and choose **1 hour**,
    **24 hours** or **7 days**. The link is copied; paste it into a message. The app says until when it works.
 3. **What they get:** a page that says "A file was shared with you." and nothing else, with one button, **Open
@@ -222,10 +223,13 @@ settings stay in Vercel. Glance at the new commits first.
   A deployment keeps the settings it was built with, so promoting or rolling back to one built before the change
   brings the old `SHARE_SECRET` back, and every link it cancelled works again (see Rollback).
 - **Sign everyone out:** rotate `AUTH_SECRET` (or `NEXTAUTH_SECRET`, if that is the one set) in Vercel and redeploy; every session ends at once. If your
-  GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app.
+  GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app. As with
+  `SHARE_SECRET`, promoting or rolling back to a deployment built before the change brings the old value back, and
+  every session it ended works again (see Rollback).
 - **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**. If you changed
-  `SHARE_SECRET` to cancel share links, promote only a deployment built after that change. If you must roll back
-  past it, then change (or remove) `SHARE_SECRET` again and redeploy.
+  `SHARE_SECRET` to cancel share links, or `AUTH_SECRET` (or `ALLOWED_GITHUB_ID`) to sign everyone out, promote only
+  a deployment built after that change. If you must roll back past it, then change that setting again (or remove
+  `SHARE_SECRET`) and redeploy.
 
 ## Security checks
 Every pull request runs the `Security` workflow next to CI: dependency checks (registry, hashes, signatures, known
