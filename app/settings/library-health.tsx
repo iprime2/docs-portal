@@ -2,9 +2,9 @@ import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ownerSessionExpiry, requireOwner, SESSION_DAYS } from "@/lib/auth";
-import { getSnapshot } from "@/lib/github";
 import { deployedVersion, formatDay, libraryFacts, OPERATE_DOCS, TOKEN_DOCS, tokenExpiryText, type TokenStatus } from "@/lib/library-health";
 import { sharingEnabled } from "@/lib/share";
+import { getSource } from "@/lib/source";
 import { formatSize } from "@/lib/tree";
 import { list, Row, SETTINGS_PATH } from "./settings";
 
@@ -20,7 +20,7 @@ const link = "underline underline-offset-4 hover:text-foreground";
 export async function LibraryHealth() {
   await requireOwner(SETTINGS_PATH); // before anything else: its redirect must not be swallowed
   const [snapshot, expires] = await Promise.all([
-    getSnapshot().catch(() => null), // nothing logged, so no path can reach the logs
+    getSource().snapshot().catch(() => null), // nothing logged, so no path can reach the logs
     ownerSessionExpiry(),
   ]);
   const facts = snapshot && libraryFacts(snapshot);

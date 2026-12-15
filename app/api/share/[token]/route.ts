@@ -1,8 +1,8 @@
 import { connection, type NextRequest } from "next/server";
 import { audit, type ShareRefusal } from "@/lib/audit";
-import { getDownloadUrl, getSnapshot, GitHubError } from "@/lib/github";
 import { denyPatterns, isSafePath, makeDenyMatcher } from "@/lib/paths";
 import { openShareToken } from "@/lib/share";
+import { getSource, isSourceError } from "@/lib/source";
 
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" };
 
@@ -67,14 +67,15 @@ export async function POST(_req: NextRequest, ctx: Context) {
   if (ok instanceof Response) return ok;
   const { path, sha } = ok;
   try {
-    const snapshot = await getSnapshot();
+    const source = getSource();
+    const snapshot = await source.snapshot();
     if (!snapshot.files.some((f) => f.path === path)) return refuse("missing", path);
     if (snapshot.shas.get(path) !== sha) return refuse("changed", path); // the link shares that version only
-    const url = await getDownloadUrl(path, snapshot.commit);
+    const url = await source.downloadUrl(path, snapshot);
     audit("share_opened", { path });
     return new Response(null, { status: 302, headers: { ...HEADERS, Location: url } });
   } catch (err) {
-    audit("share_failed", { path, status: err instanceof GitHubError ? err.status : undefined });
+    audit("share_failed", { path, status: isSourceError(err) ? err.status : undefined });
     return text("Could not reach GitHub. Try again.", 502);
   }
 }

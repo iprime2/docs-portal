@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { isOwnerSession } from "@/lib/auth";
-import { getSnapshot } from "@/lib/github";
 import { denyPatterns, isSafePath, makeDenyMatcher } from "@/lib/paths";
 import { createShareToken, isShareHours, sharingEnabled } from "@/lib/share";
+import { getSource } from "@/lib/source";
 
 const NO_STORE = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
   if (!isShareHours(hours)) return text("Bad request", 400);
   if (!isSafePath(path) || makeDenyMatcher(denyPatterns())(path)) return text("Not found", 404);
   try {
-    const snapshot = await getSnapshot();
+    const snapshot = await getSource().snapshot();
     const sha = snapshot.shas.get(path);
     if (!sha || !snapshot.files.some((f) => f.path === path)) return text("Not found", 404);
     const { token, expires } = createShareToken(path, sha, hours);

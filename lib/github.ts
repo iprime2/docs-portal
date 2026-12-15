@@ -1,7 +1,14 @@
+import { createHash } from "node:crypto";
 import { denyPatterns, makeDenyMatcher } from "./paths";
-import type { Commit, RepoFile } from "./tree";
+import type { Snapshot } from "./source";
+import type { Commit } from "./tree";
+
+// Server only. The GitHub provider: the app reaches it through lib/source.ts, never directly.
 
 const GITHUB_API = "https://api.github.com";
+const DOWNLOAD_HOST = "raw.githubusercontent.com";
+/** The one origin GitHub's download links are on (the CSP allows it: next.config.ts, through lib/source.ts). */
+export const DOWNLOAD_ORIGIN = `https://${DOWNLOAD_HOST}`;
 const TIMEOUT_MS = 10_000;
 const RETRY_DELAY_MS = 300;
 const SNAPSHOT_TTL_MS = 60_000;
@@ -16,18 +23,11 @@ export class GitHubError extends Error {
   }
 }
 
-/** GitHub's answer header with an expiring token's expiry, such as `2027-01-31 12:00:00 UTC`; absent for one that does not expire. */
-export const TOKEN_EXPIRATION_HEADER = "github-authentication-token-expiration";
-
 /**
- * What the settings page tells about a snapshot, read from the same two calls: when (ms), whether GitHub cut the
- * tree short, how many regular files the deny-list hides (a count, never a name), and the token's expiry exactly
- * as GitHub sent it (`TOKEN_EXPIRATION_HEADER`; lib/library-health.ts reads it), or null when it sent none.
+ * GitHub's answer header with an expiring token's expiry, such as `2027-01-31 12:00:00 UTC`; absent for one that does
+ * not expire. Kept exactly as sent in the snapshot's `facts.tokenExpiration` (SnapshotFacts in lib/source.ts).
  */
-export type SnapshotFacts = { loadedAt: number; truncated: boolean; hidden: number; tokenExpiration: string | null };
-
-/** `shas`: each listed file's git blob id (same id, same bytes), kept beside `files` so it is never sent to the browser. */
-export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, string>; facts: SnapshotFacts };
+export const TOKEN_EXPIRATION_HEADER = "github-authentication-token-expiration";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 
@@ -44,6 +44,14 @@ export function apiBase(override = process.env.GITHUB_API_URL): string {
     // not a URL: ignored
   }
   return GITHUB_API;
+}
+
+/**
+ * A stable fingerprint of the configured repository, which the caches below are keyed by (lib/source.ts calls it the
+ * source's `key`): a hash of the API's origin and DOCS_REPO. Never the token, and never the name in clear.
+ */
+export function githubKey(): string {
+  return createHash("sha256").update(`github\n${apiBase()}\n${process.env.DOCS_REPO ?? ""}`).digest("hex").slice(0, 16);
 }
 
 function config() {
@@ -95,13 +103,14 @@ async function loadSnapshot(): Promise<Snapshot> {
   return { commit, files, shas, facts };
 }
 
-let cached: { at: number; value: Promise<Snapshot> } | undefined;
+let cached: { key: string; at: number; value: Promise<Snapshot> } | undefined;
 
-/** The listable files at the default branch's head, cached for a minute per server instance. */
+/** The listable files at the default branch's head, cached for a minute per server instance and repository. */
 export function getSnapshot(now = Date.now()): Promise<Snapshot> {
-  if (!cached || now - cached.at > SNAPSHOT_TTL_MS) {
+  const key = githubKey();
+  if (cached?.key !== key || now - cached.at > SNAPSHOT_TTL_MS) {
     const value = loadSnapshot();
-    cached = { at: now, value };
+    cached = { key, at: now, value };
     value.catch(() => {
       if (cached?.value === value) cached = undefined; // never cache a failure
     });
@@ -136,18 +145,19 @@ async function loadChanges(commit: string): Promise<Commit[]> {
   );
 }
 
-let changes: { commit: string; value: Promise<Commit[]>; until: number } | undefined;
+let changes: { key: string; commit: string; value: Promise<Commit[]>; until: number } | undefined;
 
 /**
  * The files touched by the last few commits up to `commit` (the snapshot's), newest first, removals left out.
- * At most 1 + 10 calls, made again only when the head commit changes, or a minute after a failure (until
- * then the failure is returned at once, so an outage doesn't hold every home page load). Paths are unfiltered:
- * callers keep only those in the snapshot.
+ * At most 1 + 10 calls, made again only when the head commit (or the repository) changes, or a minute after a
+ * failure (until then the failure is returned at once, so an outage doesn't hold every home page load). Paths are
+ * unfiltered: callers keep only those in the snapshot.
  */
 export function getRecentChanges(commit: string): Promise<Commit[]> {
-  if (changes?.commit !== commit || Date.now() >= changes.until) {
+  const key = githubKey();
+  if (changes?.key !== key || changes.commit !== commit || Date.now() >= changes.until) {
     const value = loadChanges(commit);
-    const entry = { commit, value, until: Infinity };
+    const entry = { key, commit, value, until: Infinity };
     changes = entry;
     value.catch(() => {
       entry.until = Date.now() + CHANGES_FAILURE_TTL_MS;
@@ -173,7 +183,7 @@ export async function getDownloadUrl(path: string, commit: string): Promise<stri
   };
   const url = body.type === "file" && body.download_url ? new URL(body.download_url) : null;
   const api = apiBase();
-  const fromGitHub = url?.protocol === "https:" && url.hostname === "raw.githubusercontent.com";
+  const fromGitHub = url?.protocol === "https:" && url.hostname === DOWNLOAD_HOST;
   const fromFake = api !== GITHUB_API && url?.origin === api; // tests only: the fake serves the bytes too
   if (!url || !(fromGitHub || fromFake)) throw new GitHubError(502);
   return url.toString();

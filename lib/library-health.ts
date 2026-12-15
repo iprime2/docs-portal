@@ -1,6 +1,6 @@
 // Safe for client and server code. The settings page's health facts, from the snapshot the pages already read:
 // counts and dates only, never a path, name or token.
-import type { Snapshot } from "./github";
+import type { Snapshot } from "./source";
 import { formatAge } from "./tree";
 
 const DAY = 24 * 60 * 60 * 1000;

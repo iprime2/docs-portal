@@ -2,8 +2,8 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireOwner } from "@/lib/auth";
-import { getSnapshot } from "@/lib/github";
 import { sharingEnabled } from "@/lib/share";
+import { getSource } from "@/lib/source";
 import { SignOutButton } from "../sign-out-button";
 
 export const SETTINGS_PATH = "/settings";
@@ -18,7 +18,7 @@ export const list = "divide-y overflow-hidden rounded-xl border bg-card text-car
  */
 export async function Settings() {
   const account = await requireOwner(SETTINGS_PATH); // before anything else: its redirect must not be swallowed
-  const reachable = await getSnapshot().then(
+  const reachable = await getSource().snapshot().then(
     () => true,
     () => false, // nothing logged, so no path can reach the logs
   );
