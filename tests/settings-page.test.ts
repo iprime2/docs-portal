@@ -75,7 +75,7 @@ describe("settings page", () => {
     expect(redirectTarget(await render().catch((e: unknown) => e))).toContain("/signin?");
   });
 
-  it("shows who is signed in, a reachable repository, share links on and the appearance, from the one snapshot", async () => {
+  it("shows who is signed in, a reachable repository and share links on, from the one snapshot", async () => {
     const fetch = github();
     vi.stubGlobal("fetch", fetch);
     const html = await render();
@@ -83,7 +83,6 @@ describe("settings page", () => {
     expect(html).toContain("GitHub repository");
     expect(html).toContain("Reachable");
     expect(html).toMatch(/Share links<\/dt><dd[^>]*>On</);
-    expect(html).toContain("Follows your device (light or dark)");
     expect(html).toContain("environment variables");
     expect(html).toContain('href="https://github.com/iprime2/docs-portal#7-add-the-settings-to-vercel"');
     expect(html).toMatch(/<button[^>]*>.*Sign out<\/button>/);
@@ -133,6 +132,26 @@ describe("settings page", () => {
     session.auth.mockResolvedValue(owner({ login: undefined }));
     vi.stubGlobal("fetch", github());
     expect(await render()).toMatch(/Signed in as<\/dt><dd[^>]*>Made Up/);
+  });
+});
+
+describe("this device's section", () => {
+  beforeEach(() => vi.stubGlobal("fetch", github()));
+
+  it("renders on the server with nothing stored: no counts, System chosen, and says clearing keeps you signed in", async () => {
+    const html = await renderPage();
+    expect(html).toContain(">This device</h2>");
+    expect(html.match(/<input type="radio"[^>]*name="theme"/g)).toHaveLength(3);
+    expect(html).toMatch(/<input type="radio"[^>]*name="theme" checked="" value="system"/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Clear recent<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Clear pins<\/button>/);
+    expect(html).toContain("It does not sign you out.");
+  });
+
+  it("is not rendered for anyone but the owner", async () => {
+    session.auth.mockResolvedValue(null);
+    const error = await renderPage().catch((e: unknown) => e);
+    expect(typeof error === "string" ? error : "").not.toContain("This device");
   });
 });
 

@@ -2,12 +2,36 @@
  * A short list of paths kept only in this browser's localStorage: nothing is sent anywhere. Safe for client
  * code; every function is a no-op where storage is unavailable. Used by `recent.ts` and `pins.ts`.
  */
-function storage(): Storage | null {
+export function storage(): Storage | null {
   try {
     return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
     return null; // storage blocked by the browser
   }
+}
+
+/**
+ * Removes `key` and returns an Undo that puts back exactly what was stored there (nothing, if nothing was).
+ * `changed` tells this tab's listeners, after the clear and after the Undo.
+ */
+export function removeWithUndo(key: string, changed: () => void): () => void {
+  let saved: string | null = null;
+  try {
+    const store = storage();
+    saved = store?.getItem(key) ?? null;
+    store?.removeItem(key);
+  } catch {
+    // blocked: nothing to clear
+  }
+  changed();
+  return () => {
+    try {
+      if (saved !== null) storage()?.setItem(key, saved);
+    } catch {
+      // full or blocked: nothing to put back
+    }
+    changed();
+  };
 }
 
 export function storedList(key: string, limit: number) {
@@ -45,6 +69,9 @@ export function storedList(key: string, limit: number) {
     globalThis.dispatchEvent?.(new Event(change));
   };
 
+  /** Clears the list; the function returned puts it back. */
+  const clearWithUndo = () => removeWithUndo(key, () => globalThis.dispatchEvent?.(new Event(change)));
+
   /** Calls back when the list changes in this tab or another. */
   const subscribe = (callback: () => void): (() => void) => {
     const onStorage = (e: StorageEvent) => e.key === key && callback();
@@ -56,5 +83,5 @@ export function storedList(key: string, limit: number) {
     };
   };
 
-  return { snapshot, parse, read, write, clear, subscribe };
+  return { snapshot, parse, read, write, clear, clearWithUndo, subscribe };
 }
