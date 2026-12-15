@@ -79,7 +79,8 @@ describe("/browse/duplicates", () => {
     expect(html).not.toContain(".keep"); // empty files are left out
     expect(html).not.toContain("unique.txt");
     // read-only: nothing on the page says delete or remove (React's streaming script, which calls removeChild, aside)
-    expect(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")).not.toMatch(/delete|remove/i);
+    const outsideScripts = html.split(/<\/script/i).map((part) => part.split(/<script/i)[0]).join("");
+    expect(outsideScripts).not.toMatch(/delete|remove/i);
   });
 
   it("says so when there are no duplicates", async () => {
