@@ -34,7 +34,6 @@ export async function Settings() {
           </span>
         </Row>
         <Row term="Share links">{sharingEnabled() ? "On" : "Off"}</Row>
-        <Row term="Appearance">Follows your device (light or dark)</Row>
       </dl>
       <p className="px-1 text-sm text-muted-foreground">
         These are set in the app&apos;s environment variables, on Vercel, and change with a redeploy.{" "}
@@ -59,7 +58,7 @@ export function Row({ term, children }: { term: string; children: ReactNode }) {
 export function SettingsSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading" className={list}>
-      {Array.from({ length: 4 }, (_, i) => (
+      {Array.from({ length: 3 }, (_, i) => (
         <div key={i} className="flex items-center justify-between gap-4 px-4 py-3.5">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-4 w-32" />

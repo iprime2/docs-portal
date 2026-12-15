@@ -10,6 +10,7 @@ const list = storedList("recent-files", RECENT_LIMIT);
 export const recentSnapshot = list.snapshot;
 export const parseRecent = list.parse;
 export const clearRecent = list.clear;
+export const clearRecentWithUndo = list.clearWithUndo;
 export const subscribeRecent = list.subscribe;
 
 export function rememberRecent(path: string) {
