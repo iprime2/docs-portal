@@ -274,3 +274,62 @@ describe("apiBase (GITHUB_API_URL, for tests only)", () => {
     await expect(getDownloadUrl("a.pdf", COMMIT)).rejects.toEqual(new GitHubError(502));
   });
 });
+
+describe("snapshot facts", () => {
+  const EXPIRY = "2027-01-31 12:00:00 UTC"; // made up
+  const LOADED = Date.UTC(2026, 11, 15, 12, 0, 0);
+  function factsStub({ expiry = EXPIRY as string | null, truncated = false } = {}) {
+    const headers: Record<string, string> = expiry === null ? {} : { "GitHub-Authentication-Token-Expiration": expiry };
+    return vi.fn<Fetch>(async (url) => {
+      if (url.endsWith("/commits/HEAD")) return new Response(COMMIT, { headers });
+      if (url.includes("/git/trees/")) return new Response(JSON.stringify({ ...tree, truncated }), { headers });
+      throw new Error(`unexpected ${url}`);
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(LOADED);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps when it was read, the token's expiry as GitHub sent it, and how many files the deny-list hides, from the same two calls", async () => {
+    const fetch = factsStub();
+    vi.stubGlobal("fetch", fetch);
+    const snap = await getSnapshot();
+    // .env (built-in rule) and private/notes.txt (DENY_PATTERNS); a symlink or submodule is not a hidden file
+    expect(snap.facts).toEqual({ loadedAt: LOADED, truncated: false, hidden: 2, tokenExpiration: EXPIRY });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps no expiry when GitHub sends none (a token that does not expire)", async () => {
+    vi.stubGlobal("fetch", factsStub({ expiry: null }));
+    expect((await getSnapshot()).facts.tokenExpiration).toBeNull();
+  });
+
+  it("keeps GitHub's truncated flag, and warns without a path", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", factsStub({ truncated: true }));
+    expect((await getSnapshot()).facts.truncated).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/papers|private|\.env|test-token/);
+    warn.mockRestore();
+  });
+
+  it("is cached with the snapshot: the same facts, and no call, within the minute", async () => {
+    const fetch = factsStub();
+    vi.stubGlobal("fetch", fetch);
+    const first = await getSnapshot(LOADED);
+    vi.setSystemTime(LOADED + 30_000);
+    expect((await getSnapshot(LOADED + 30_000)).facts).toBe(first.facts);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts a hidden file even when every file is hidden", async () => {
+    vi.stubEnv("DENY_PATTERNS", "papers/**,private/**");
+    vi.stubGlobal("fetch", factsStub());
+    const snap = await getSnapshot();
+    expect(snap.files).toEqual([]);
+    expect(snap.facts.hidden).toBe(4); // papers/report.pdf, papers/run.sh, .env, private/notes.txt
+  });
+});

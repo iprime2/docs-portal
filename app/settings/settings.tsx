@@ -9,7 +9,7 @@ import { SignOutButton } from "../sign-out-button";
 export const SETTINGS_PATH = "/settings";
 /** The README's step that lists the environment variables. */
 const SETTINGS_DOCS = "https://github.com/iprime2/docs-portal#7-add-the-settings-to-vercel";
-const list = "divide-y overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs";
+export const list = "divide-y overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs";
 
 /**
  * Read-only status, from what the app already knows: no secrets, no IDs, no repository or file names. Whether
@@ -46,7 +46,7 @@ export async function Settings() {
   );
 }
 
-function Row({ term, children }: { term: string; children: ReactNode }) {
+export function Row({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex min-h-11 items-start justify-between gap-4 px-4 py-3 text-sm">
       <dt className="shrink-0 text-muted-foreground">{term}</dt>
