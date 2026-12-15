@@ -25,8 +25,9 @@ Code, tests, fixtures, docs, skills, commit messages and PR text included:
   variables and a local `.env.local`, which is never committed.
 
 ## Layout and commands
-- `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`, `ownerAccount`: the owner's login and avatar for the bar), `github.ts`
-  (tree snapshot with each file's blob sha kept server-side, download link, recent commits' files), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search), `audit.ts` (server-only audit log: one JSON line per sign-in, download and share-link outcome, files only by a keyed `ref`), `share.ts` (server-only share-link tokens: AES-256-GCM over path, blob sha and expiry, keyed from `SHARE_SECRET`; 1 h, 24 h or 7 d).
+- `lib/`: `owner.ts` (allowlist check), `auth.ts` (sign-in, `isOwnerSession`, `requireOwner`, `ownerAccount`: the owner's login and avatar for the bar), `source.ts`
+  (server-only: the one way pages and route handlers read the documents store, `getSource()`: snapshot, download link, recent changes, `key` for caches, `downloadOrigin` for the CSP in `next.config.ts`; applies the deny-list again above the provider; only GitHub; `tests/source-boundary.test.ts` keeps providers behind it and out of client code; what a provider must guarantee: `docs/adr/0001-storage-source-seam.md`), `github.ts`
+  (the GitHub provider, used only by `source.ts`: tree snapshot with each file's blob sha kept server-side, download link, recent commits' files; caches keyed by the repository), `paths.ts` (deny-list, path checks), `tree.ts` (listing, search), `audit.ts` (server-only audit log: one JSON line per sign-in, download and share-link outcome, files only by a keyed `ref`), `share.ts` (server-only share-link tokens: AES-256-GCM over path, blob sha and expiry, keyed from `SHARE_SECRET`; 1 h, 24 h or 7 d).
 - `proxy.ts` is the first gate; every page and route handler checks the session again, except the public ones named here. `app/signin/` is the only
   public page (sign-in and Auth.js's error page); `app/icon.svg`, `app/apple-icon.png`, `public/icon-192.png`,
   `public/icon-512.png` and `app/manifest.ts` (`/manifest.webmanifest`, "Add to Home Screen" opens `/browse`
