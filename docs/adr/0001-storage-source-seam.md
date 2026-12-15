@@ -5,8 +5,9 @@ Date: 2026-12-15
 
 ## Context
 
-- Eleven modules read the documents repository by calling `lib/github.ts` directly: the browse, duplicates, preview,
-  storage and settings pages, the recently-changed section, and the download, share and health route handlers.
+- Twelve modules read the documents repository by calling `lib/github.ts` directly: the browse, duplicates, preview,
+  storage and settings pages (its status and its library health), the recently-changed section, and the download,
+  share and health route handlers; `lib/library-health.ts` took its `Snapshot` type from there too.
 - The owner wants other stores later ("S3 or compatible, Dropbox"), not in this change, and settings stay in the
   environment only (the owner dropped taking the repository and token from the browser).
 - Targets (AGENTS.md): security first; pages in under 2 s; downloads up to about 30 MB, whose bytes never pass
@@ -20,7 +21,7 @@ Date: 2026-12-15
 ## Options
 
 1. **Leave it.** Each new store adds a branch in every caller, including the share and download routes, which
-   guard access. Costs nothing now; every store later touches eleven files.
+   guard access. Costs nothing now; every store later touches twelve files.
 2. **A `Source` interface in `lib/source.ts`.** `getSource()` returns the configured store, GitHub implements it,
    and pages and routes call only the seam. A few lines of mapping now; a store later is one file plus settings.
 3. **A provider registry.** Self-registering providers, injected config objects, and caching in a generic layer.
@@ -41,7 +42,8 @@ Option 2 is chosen. Sub-decisions:
 
 ```ts
 // lib/source.ts (server only)
-export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, string> };
+export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, string>; facts: SnapshotFacts };
+export type SnapshotFacts = { loadedAt: number; truncated: boolean; hidden: number; tokenExpiration: string | null };
 
 export interface Source {
   readonly key: string;            // stable fingerprint of the settings; caches are keyed by it
@@ -59,6 +61,8 @@ export function getSource(): Source;                        // only GitHub; neve
 - `Snapshot.shas` is each file's content version (GitHub: its git blob sha). `commit` is the listing's own version
   (GitHub: the head commit), which the provider gets back with the snapshot. The names stay GitHub's to keep this
   change small.
+- `Snapshot.facts` is what the settings page and the home page's token warning tell about the listing, from the same
+  reads: counts and dates only, never a name. The seam adds the files it hides itself to the provider's `hidden`.
 - `key` for GitHub: the first 16 hex of SHA-256 over `github`, the API's origin and `DOCS_REPO`. Never the token,
   never the name in clear; a new token keeps the cache. The snapshot and recent-changes caches are keyed by it.
 - `getSource()` reads `GITHUB_TOKEN`, `DOCS_REPO` and `GITHUB_API_URL` exactly as before (`apiBase` still accepts
@@ -67,8 +71,8 @@ export function getSource(): Source;                        // only GitHub; neve
   build time. For GitHub every header is byte for byte as before (`tests/source.test.ts`).
 - Share links still bind a path to a git blob sha; a link made before this change opens after it
   (`tests/source.test.ts` keeps one).
-- `tests/source-boundary.test.ts` fails if a module other than `lib/source.ts` imports a provider, or if a client
-  module reaches the seam or a provider through any chain of imports.
+- `tests/source-boundary.test.ts` fails if a module other than `lib/source.ts` imports a provider (a type-only import
+  too), or if a client module reaches the seam or a provider through any chain of imports.
 
 ### What a provider must guarantee
 
@@ -89,6 +93,11 @@ export function getSource(): Source;                        // only GitHub; neve
 7. **Remote calls.** Each has a timeout and at most one retry, on a network error or 5xx (GitHub: 10 s; 3 s for
    recent changes). The listing is cached for about a minute per server instance, keyed by `key`.
 8. **Settings.** From the environment only, listed in `.env.example`; no secret in `key` or in a log line.
+9. **Facts.** `loadedAt`: when it read the listing (ms). `truncated`: true when it listed only part of the store.
+   `hidden`: the regular files its own deny-list filter left out (0 if it relies on the seam's). `tokenExpiration`:
+   its credential's expiry exactly as the store sent it, in a form `parseTokenExpiration` (`lib/library-health.ts`)
+   reads (GitHub's header format or ISO 8601 without fractions), or null when it has none. Read in the same calls as
+   the listing, never in calls of their own.
 
 ### Adding a provider (S3-compatible or Dropbox)
 
@@ -96,7 +105,8 @@ One new file, `lib/<store>.ts`, plus its settings. In `lib/source.ts`: choose it
 environment, map it onto the interface, and add its error class to `SourceError` and `isSourceError`. Add the file
 to `tests/source-boundary.test.ts`'s providers and to the security workflow's list. Also, outside the interface: widen
 `lib/share.ts`'s version check if the versions are not 40-hex, and make the text that names GitHub neutral (the
-"Could not reach GitHub" notices and 502 body, Settings' "GitHub repository"). Pages and the share and download
+"Could not reach GitHub" notices and 502 body, Settings' "GitHub repository" and "GitHub token", and the home
+page's token warning). Pages and the share and download
 routes do not change.
 
 ## Consequences
