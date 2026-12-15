@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { ownerAccount } from "@/lib/auth";
 import { AppBar } from "../app-bar";
+import { LibraryHealth, LibraryHealthSkeleton } from "./library-health";
 import { DeviceSettings } from "./device-settings";
 import { Settings, SettingsSkeleton } from "./settings";
 
@@ -12,6 +13,9 @@ export default function SettingsPage() {
         <Suspense fallback={<SettingsSkeleton />}>
           <Settings />
           <DeviceSettings />
+        </Suspense>
+        <Suspense fallback={<LibraryHealthSkeleton />}>
+          <LibraryHealth />
         </Suspense>
       </main>
     </>
