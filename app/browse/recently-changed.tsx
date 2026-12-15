@@ -1,20 +1,23 @@
 import { FileClock } from "lucide-react";
 import Link from "next/link";
-import { getRecentChanges, GitHubError, type Snapshot } from "@/lib/github";
 import { parentDir, previewHref } from "@/lib/links";
+import { getSource, isSourceError, type Snapshot } from "@/lib/source";
 import { baseName, formatAge, recentChanges } from "@/lib/tree";
 import { FileBadge } from "../file-badge";
 
 /**
  * The files last added or changed in the documents repository. Streamed in its own Suspense boundary: if GitHub
- * is slow or fails, the section is left out and the rest of the home page is unaffected.
+ * is slow or fails, or the source keeps no history, the section is left out and the rest of the home page is
+ * unaffected.
  */
 export async function RecentlyChanged({ snapshot }: { snapshot: Snapshot }) {
+  const source = getSource();
+  if (!source.recentChanges) return null;
   let changes;
   try {
-    changes = recentChanges(await getRecentChanges(snapshot.commit), snapshot.files, 5); // short, so the folders stay near the top on a phone
+    changes = recentChanges(await source.recentChanges(snapshot), snapshot.files, 5); // short, so the folders stay near the top on a phone
   } catch (e) {
-    console.warn(`recently changed unavailable: ${e instanceof GitHubError ? e.message : "unexpected error"}`); // never a path
+    console.warn(`recently changed unavailable: ${isSourceError(e) ? e.message : "unexpected error"}`); // never a path
     return null;
   }
   if (changes.length === 0) return null;

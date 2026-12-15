@@ -5,8 +5,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { ownerAccount, requireOwner } from "@/lib/auth";
 import { findDuplicates, type DuplicateGroup } from "@/lib/duplicates";
-import { getSnapshot, type Snapshot } from "@/lib/github";
 import { parentDir, previewHref } from "@/lib/links";
+import { getSource, type Snapshot } from "@/lib/source";
 import { baseName, formatSize } from "@/lib/tree";
 import { AppBar } from "../../app-bar";
 import { FileBadge } from "../../file-badge";
@@ -26,7 +26,7 @@ async function DuplicateFiles() {
   await requireOwner("/browse/duplicates");
   let snapshot: Snapshot | null = null;
   try {
-    snapshot = await getSnapshot();
+    snapshot = await getSource().snapshot();
   } catch {
     // shown below
   }

@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ownerAccount, requireOwner } from "@/lib/auth";
 import { asFilter, FILTERS, fileGroup, previewKind, type FilterGroup } from "@/lib/filetypes";
-import { getSnapshot, type Snapshot } from "@/lib/github";
 import { browseHref, parentDir, previewHref, searchHref } from "@/lib/links";
 import { isSafePath } from "@/lib/paths";
+import { getSource, type Snapshot } from "@/lib/source";
 import { baseName, countFolders, folderExists, formatSize, listFolder, searchFiles, sortFiles, SORTS, subfolderStats, asSort, type RepoFile, type Sort } from "@/lib/tree";
 import { contentCandidates } from "@/lib/content-search";
 import { cn } from "@/lib/utils";
@@ -51,7 +51,7 @@ async function Browse({ searchParams }: Pick<PageProps<"/browse">, "searchParams
 
   let snapshot: Snapshot | null = null;
   try {
-    snapshot = await getSnapshot();
+    snapshot = await getSource().snapshot();
   } catch {
     // shown below
   }

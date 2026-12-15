@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { getSnapshot, GitHubError } from "@/lib/github";
+import { getSource, isSourceError } from "@/lib/source";
 
 const headers = { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" };
 
@@ -11,10 +11,10 @@ const headers = { "Cache-Control": "no-store", "Content-Type": "text/plain; char
 export async function GET() {
   await connection(); // answer per request: never prerender a result at build time
   try {
-    await getSnapshot();
+    await getSource().snapshot();
     return new Response("ok", { status: 200, headers });
   } catch (err) {
-    console.error("health check failed", err instanceof GitHubError ? err.status : "unexpected error");
+    console.error("health check failed", isSourceError(err) ? err.status : "unexpected error");
     return new Response("unavailable", { status: 503, headers });
   }
 }

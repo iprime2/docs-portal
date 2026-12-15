@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { requireOwner } from "@/lib/auth";
-import { getSnapshot } from "@/lib/github";
 import { mimeType, previewKind } from "@/lib/filetypes";
 import { previewHref } from "@/lib/links";
 import { isSafePath } from "@/lib/paths";
+import { getSource } from "@/lib/source";
 import { baseName, neighbours, type Neighbours } from "@/lib/tree";
 import { FileStepper } from "./file-stepper";
 import { Preview } from "./preview";
@@ -32,7 +32,7 @@ async function PreviewFile({ searchParams }: Pick<PageProps<"/preview">, "search
   const mime = mimeType(path);
   let steps: Neighbours | null = null;
   try {
-    steps = neighbours((await getSnapshot()).files, path);
+    steps = neighbours((await getSource().snapshot()).files, path);
   } catch {
     // no stepping without the list; the preview still works
   }

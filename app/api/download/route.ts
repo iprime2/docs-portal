@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { isOwnerSession } from "@/lib/auth";
-import { getDownloadUrl, getSnapshot, GitHubError } from "@/lib/github";
 import { denyPatterns, isSafePath, makeDenyMatcher } from "@/lib/paths";
+import { getSource, isSourceError } from "@/lib/source";
 
 const NO_STORE = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 
@@ -26,17 +26,18 @@ export async function GET(req: NextRequest) {
     return text("Not found", 404);
   }
   try {
-    const snapshot = await getSnapshot();
+    const source = getSource();
+    const snapshot = await source.snapshot();
     if (!snapshot.files.some((f) => f.path === path)) {
       audit("download_missing", { path });
       return text("Not found", 404);
     }
-    const url = await getDownloadUrl(path, snapshot.commit);
+    const url = await source.downloadUrl(path, snapshot);
     audit("download", { path });
     return new Response(null, { status: 302, headers: { ...NO_STORE, Location: url } });
   } catch (err) {
     // GitHub's status only: never the path, file name or download link
-    audit("download_failed", { path, status: err instanceof GitHubError ? err.status : undefined });
+    audit("download_failed", { path, status: isSourceError(err) ? err.status : undefined });
     return text("Could not reach GitHub. Try again.", 502);
   }
 }

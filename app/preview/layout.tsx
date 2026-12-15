@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { isOwnerSession, ownerAccount } from "@/lib/auth";
-import { getSnapshot } from "@/lib/github";
 import { sharingEnabled } from "@/lib/share";
+import { getSource } from "@/lib/source";
 import type { RepoFile } from "@/lib/tree";
 import { FileSidebar } from "./file-sidebar";
 import { PreviewBar } from "./preview-bar";
@@ -32,7 +32,7 @@ export default function PreviewLayout({ children }: LayoutProps<"/preview">) {
 // same list from the cached snapshot.
 async function listedFiles(): Promise<RepoFile[] | null> {
   try {
-    return (await getSnapshot()).files;
+    return (await getSource().snapshot()).files;
   } catch {
     return null; // the preview still works without the list
   }
