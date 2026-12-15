@@ -29,7 +29,9 @@ repository. Setup takes about 15 minutes and needs no server or database.
   path**. You can't cancel one link, only all of them at once. Every link made and every tap is in the audit log.
   See "Share a file".
 - **The settings live in Vercel, not in the code.** Your token, secrets and user ID are environment variables
-  that only your production deployment can read.
+  that only your production deployment can read. Your GitHub picture at the top right of every page opens a menu
+  with **Settings** (whether GitHub can be reached and whether share links are on, read-only), **Storage** and
+  **Sign out**.
 
 ## Set it up for yourself
 
@@ -179,7 +181,7 @@ settings stay in Vercel. Glance at the new commits first.
   as UptimeRobot at the same address.
 - **Check the speed targets:** now and then, on your own phone on mobile data, sign in to the live site and time
   opening the home page, then a folder, then downloading a file of about 30 MB (the biggest files are listed on
-  the Storage page, linked from the home page). Expect each page in under 2 s and the document in about 10 s. The
+  the Storage page, linked from the home page and the account menu). Expect each page in under 2 s and the document in about 10 s. The
   e2e tests check the 2 s on every pull request, against a fake GitHub on the same machine; only this check
   covers a real phone and network. If it is slow, look at Vercel → the project → Logs for slow or failing
   requests, and try again on Wi-Fi to tell your network from the site.
