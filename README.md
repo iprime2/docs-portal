@@ -80,8 +80,8 @@ This app only confirms who you are; it gets no access to your repositories.
    Personal access tokens → Fine-grained tokens → Generate new token).
 2. Fill in:
    - **Token name:** for example `docs-portal read`
-   - **Expiration:** up to a year. Put a reminder in your calendar: when it expires the app shows
-     "Could not reach GitHub" until you make a new one.
+   - **Expiration:** up to a year. The app's Settings page shows when it expires, and the home page warns 14 days
+     before; when it expires the app shows "Could not reach GitHub" until you make a new one.
    - **Repository access:** **Only select repositories** → your documents repository.
    - **Permissions → Repository permissions → Contents: Read-only.** (Metadata: Read-only is added for you.)
      Nothing else.
