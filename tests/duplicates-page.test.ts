@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ requireOwner: vi.fn() }));
+const auth = vi.hoisted(() => ({ requireOwner: vi.fn(), ownerAccount: vi.fn() }));
 vi.mock("@/lib/auth", () => auth);
 
 const { default: DuplicatesPage } = await import("@/app/browse/duplicates/page");
@@ -36,7 +36,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchStub);
   clearSnapshotCache();
   fetchStub.mockClear();
-  auth.requireOwner.mockReset().mockResolvedValue(undefined);
+  auth.requireOwner.mockReset().mockResolvedValue({ login: "made-up-owner", image: null });
+  auth.ownerAccount.mockReset().mockResolvedValue({ login: "made-up-owner", image: null });
   tree = [
     blob("papers/scan.pdf", 2048, SAME),
     blob("archive/scan copy.pdf", 2048, SAME),
@@ -77,7 +78,8 @@ describe("/browse/duplicates", () => {
     expect(html).not.toContain("private");
     expect(html).not.toContain(".keep"); // empty files are left out
     expect(html).not.toContain("unique.txt");
-    expect(html).not.toMatch(/delete|remove/i); // read-only
+    // read-only: nothing on the page says delete or remove (React's streaming script, which calls removeChild, aside)
+    expect(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")).not.toMatch(/delete|remove/i);
   });
 
   it("says so when there are no duplicates", async () => {
