@@ -30,7 +30,8 @@ test("settings shows the library's facts, the sign-in and the version, and nothi
   await expect(status(page, "Version")).toHaveText(/^(local\s*Not deployed on Vercel|[0-9a-f]{7}\s*The deployed commit)$/);
 
   const main = page.getByRole("main");
-  await expect(main.locator("input, select, textarea")).toHaveCount(0);
+  // nothing editable in these read-only sections ("This device" has its own controls)
+  for (const region of [library, signIn, page.getByRole("region", { name: "App" })]) await expect(region.locator("input, select, textarea, button")).toHaveCount(0);
   for (const name of ["e2e/docs", "papers", "notes.txt", "my-secret", ".env", "fake-github-token"]) await expect(main).not.toContainText(name);
 });
 
