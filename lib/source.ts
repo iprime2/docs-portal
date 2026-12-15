@@ -12,9 +12,18 @@ import type { Commit, RepoFile } from "./tree";
  * The listable files at one moment, deny-list applied. `shas`: each listed file's content version (GitHub: its git
  * blob id; the same version is the same bytes), kept beside `files` so it is never sent to the browser; share links
  * and the duplicates page rely on it. `commit`: the listing's own version (GitHub: the head commit), which the
- * provider gets back with the snapshot.
+ * provider gets back with the snapshot. `facts`: what the settings page tells about it.
  */
-export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, string> };
+export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, string>; facts: SnapshotFacts };
+
+/**
+ * About a snapshot, from the same reads (lib/library-health.ts shows them; counts and dates only): when the provider
+ * read it (ms), whether the store cut the listing short, how many regular files the deny-list hides (a count, never a
+ * name), and the store's token's expiry exactly as the store sent it (GitHub: its `GitHub-Authentication-Token-Expiration`
+ * header), in a form `parseTokenExpiration` reads, else the settings page calls it unknown; null when the store sent
+ * none or its credential does not expire.
+ */
+export type SnapshotFacts = { loadedAt: number; truncated: boolean; hidden: number; tokenExpiration: string | null };
 
 /** The configured documents store. Read-only: nothing here writes to it. */
 export interface Source {

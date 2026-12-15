@@ -23,6 +23,12 @@ export class GitHubError extends Error {
   }
 }
 
+/**
+ * GitHub's answer header with an expiring token's expiry, such as `2027-01-31 12:00:00 UTC`; absent for one that does
+ * not expire. Kept exactly as sent in the snapshot's `facts.tokenExpiration` (SnapshotFacts in lib/source.ts).
+ */
+export const TOKEN_EXPIRATION_HEADER = "github-authentication-token-expiration";
+
 const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 
 /**
@@ -79,7 +85,8 @@ async function gh(path: string, accept = "application/vnd.github+json", timeout 
 
 async function loadSnapshot(): Promise<Snapshot> {
   const { repo } = config();
-  const commit = (await (await gh(`/repos/${repo}/commits/HEAD`, "application/vnd.github.sha")).text()).trim();
+  const head = await gh(`/repos/${repo}/commits/HEAD`, "application/vnd.github.sha");
+  const commit = (await head.text()).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new GitHubError(502);
   const body = (await (await gh(`/repos/${repo}/git/trees/${commit}?recursive=1`)).json()) as {
     tree: { path: string; type: string; mode: string; size?: number; sha?: string }[];
@@ -88,10 +95,12 @@ async function loadSnapshot(): Promise<Snapshot> {
   if (body.truncated) console.warn("repository tree truncated by GitHub; some files are not listed");
   const denied = makeDenyMatcher(denyPatterns());
   // regular files only: symlinks (120000) could point at a denied file, submodules are not files
-  const listed = body.tree.filter((e) => e.type === "blob" && (e.mode === "100644" || e.mode === "100755") && !denied(e.path));
+  const regular = body.tree.filter((e) => e.type === "blob" && (e.mode === "100644" || e.mode === "100755"));
+  const listed = regular.filter((e) => !denied(e.path));
   const files = listed.map((e) => ({ path: e.path, size: e.size ?? 0 }));
   const shas = new Map(listed.flatMap((e) => (typeof e.sha === "string" && /^[0-9a-f]{40}$/.test(e.sha) ? [[e.path, e.sha] as const] : [])));
-  return { commit, files, shas };
+  const facts = { loadedAt: Date.now(), truncated: body.truncated === true, hidden: regular.length - listed.length, tokenExpiration: head.headers.get(TOKEN_EXPIRATION_HEADER) };
+  return { commit, files, shas, facts };
 }
 
 let cached: { key: string; at: number; value: Promise<Snapshot> } | undefined;

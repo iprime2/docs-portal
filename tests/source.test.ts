@@ -119,7 +119,8 @@ describe("the GitHub source", () => {
     const refused = await source.snapshot().catch((e: unknown) => e);
     expect(refused).toEqual(new GitHubError(500));
     expect(isSourceError(refused) && refused.status).toBe(500);
-    const snapshot = { commit: HEAD, files: [{ path: "papers/notes.txt", size: 10 }], shas: new Map() };
+    const facts = { loadedAt: 0, truncated: false, hidden: 0, tokenExpiration: null };
+    const snapshot = { commit: HEAD, files: [{ path: "papers/notes.txt", size: 10 }], shas: new Map(), facts };
     await expect(source.downloadUrl("papers/notes.txt", snapshot)).rejects.toEqual(new GitHubError(500));
     await expect(source.recentChanges!(snapshot)).rejects.toEqual(new GitHubError(500));
     expect(fetch).not.toHaveBeenCalled();

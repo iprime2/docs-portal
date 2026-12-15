@@ -4,9 +4,11 @@
 // Failures are chosen by the repository name the app is configured with (DOCS_REPO), so each app instance
 // behaves the same on every request, whatever runs in parallel:
 //   e2e/docs        everything works
-//   e2e/no-commits  the commit list answers 500 ("Recently changed" is left out)
+//   e2e/no-commits  the commit list answers 500 ("Recently changed" is left out), and the token expires in 5 days
+//                   (the home page warns)
 //   e2e/no-tree     the tree answers 500 (the app shows its error state)
-// Every API call must carry the fake token, as the app sends GITHUB_TOKEN.
+// Every API call must carry the fake token, as the app sends GITHUB_TOKEN. Every answer to one names the token's
+// expiry, as GitHub's do for a token that expires: 30 days ahead, or 5 for e2e/no-commits.
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
@@ -14,6 +16,7 @@ const FAKE_TOKEN = "fake-github-token"; // playwright.config.ts gives the app th
 const PORT = Number(process.env.FAKE_GITHUB_PORT ?? 3110);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const HEAD = "f".repeat(40);
+const DAY = 24 * 60 * 60 * 1000;
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
@@ -74,6 +77,11 @@ function tree() {
   };
 }
 
+/** GitHub's GitHub-Authentication-Token-Expiration value for a token expiring `days` days and an hour from now. */
+function tokenExpiration(days: number) {
+  return new Date(Date.now() + days * DAY + DAY / 24).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+}
+
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
   const data = typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body);
   res.writeHead(status, { "Content-Type": typeof body === "object" && !Buffer.isBuffer(body) ? "application/json" : "text/plain", ...headers });
@@ -100,6 +108,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (!api) return send(res, 404, { message: "Not Found" });
   if (req.headers.authorization !== `Bearer ${FAKE_TOKEN}`) return send(res, 401, { message: "Bad credentials" });
   const [, owner, repo, rest] = api;
+  res.setHeader("GitHub-Authentication-Token-Expiration", tokenExpiration(repo === "no-commits" ? 5 : 30));
 
   if (rest === "/commits/HEAD") return send(res, 200, HEAD);
   if (rest === `/git/trees/${HEAD}` && url.searchParams.get("recursive") === "1") {

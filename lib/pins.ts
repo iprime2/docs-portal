@@ -26,6 +26,12 @@ export const clearPinnedFiles = files.clear;
 export const subscribePinnedFiles = files.subscribe;
 export const togglePinnedFile = (path: string) => toggle(files, path);
 
+/** Clears pinned folders and files; the function returned puts both back. */
+export function clearPinsWithUndo(): () => void {
+  const undo = [folders.clearWithUndo(), files.clearWithUndo()];
+  return () => undo.forEach((u) => u());
+}
+
 /** Unpins a file that is no longer in the repository. */
 export function forgetPinnedFile(path: string) {
   const paths = files.read();

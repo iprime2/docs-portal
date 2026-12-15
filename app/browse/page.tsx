@@ -23,6 +23,7 @@ import { Pinned } from "./pinned";
 import { RecentFiles } from "./recent-files";
 import { RecentlyChanged } from "./recently-changed";
 import { SearchShortcut } from "./search-shortcut";
+import { TokenWarning } from "./token-warning";
 import { ContentSearch } from "./content-search";
 import { ZipButton } from "./zip-button";
 
@@ -190,6 +191,7 @@ function Home({ snapshot, sort }: { snapshot: Snapshot; sort: Sort }) {
   const listing = listFolder(files, "");
   return (
     <div className="space-y-8 sm:space-y-10">
+      <TokenWarning expiration={snapshot.facts.tokenExpiration} />
       <section aria-label="Find a file" className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Your documents</h2>
         <SearchForm large />

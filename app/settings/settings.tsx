@@ -9,7 +9,7 @@ import { SignOutButton } from "../sign-out-button";
 export const SETTINGS_PATH = "/settings";
 /** The README's step that lists the environment variables. */
 const SETTINGS_DOCS = "https://github.com/iprime2/docs-portal#7-add-the-settings-to-vercel";
-const list = "divide-y overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs";
+export const list = "divide-y overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs";
 
 /**
  * Read-only status, from what the app already knows: no secrets, no IDs, no repository or file names. Whether
@@ -34,7 +34,6 @@ export async function Settings() {
           </span>
         </Row>
         <Row term="Share links">{sharingEnabled() ? "On" : "Off"}</Row>
-        <Row term="Appearance">Follows your device (light or dark)</Row>
       </dl>
       <p className="px-1 text-sm text-muted-foreground">
         These are set in the app&apos;s environment variables, on Vercel, and change with a redeploy.{" "}
@@ -47,7 +46,7 @@ export async function Settings() {
   );
 }
 
-function Row({ term, children }: { term: string; children: ReactNode }) {
+export function Row({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex min-h-11 items-start justify-between gap-4 px-4 py-3 text-sm">
       <dt className="shrink-0 text-muted-foreground">{term}</dt>
@@ -59,7 +58,7 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
 export function SettingsSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading" className={list}>
-      {Array.from({ length: 4 }, (_, i) => (
+      {Array.from({ length: 3 }, (_, i) => (
         <div key={i} className="flex items-center justify-between gap-4 px-4 py-3.5">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-4 w-32" />
