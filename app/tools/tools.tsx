@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FORMATS, outputName, PDF_LEVELS, TARGETS, type ImageFormat } from "@/lib/convert";
 import { addToMerge, MAX_MERGE_PAGES, MERGE_NAME, move } from "@/lib/merge";
 import { previewKind } from "@/lib/filetypes";
+import { pref, setPref } from "@/lib/prefs";
 import { downloadHref } from "@/lib/links";
 import { formatSize } from "@/lib/tree";
 import { FileBadge } from "../file-badge";
@@ -20,6 +21,18 @@ type Result = { url: string; name: string; size: number; note?: string; from?: n
 type Busy = { label: string; done: number; total: number };
 
 const MAX_SIDES = [0, 3000, 2000, 1600, 1200, 800];
+const QUALITIES = Array.from({ length: 14 }, (_, i) => (30 + 5 * i) / 100); // the slider's 0.3 to 0.95
+const LEVELS = PDF_LEVELS.map((_, i) => i);
+
+/** An option that starts at this browser's last choice (lib/prefs.ts), if it is still one of `allowed`. */
+function useRemembered<T extends string | number>(name: string, allowed: readonly T[], fallback: T) {
+  const [value, setValue] = useState(() => pref(`tools.${name}`, allowed, fallback));
+  const remember = (v: T) => {
+    setValue(v);
+    setPref(`tools.${name}`, v);
+  };
+  return [value, remember] as const;
+}
 const card = "rounded-xl border bg-card text-card-foreground shadow-xs";
 const field =
   "h-11 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30";
@@ -177,10 +190,10 @@ const overNote = (target: number) =>
   `Could not get under ${formatSize(target)} at this size: this is the smallest. Try a smaller size or level.`;
 
 function ImageTools({ source, disabled, run }: { source: Source; disabled: boolean; run: Run }) {
-  const [format, setFormat] = useState<ImageFormat>("image/jpeg");
-  const [maxSide, setMaxSide] = useState(2000);
-  const [quality, setQuality] = useState(0.8);
-  const [target, setTarget] = useState(0);
+  const [format, setFormat] = useRemembered<ImageFormat>("format", FORMATS.map((f) => f.value), "image/jpeg");
+  const [maxSide, setMaxSide] = useRemembered("maxSide", MAX_SIDES, 2000);
+  const [quality, setQuality] = useRemembered("quality", QUALITIES, 0.8);
+  const [target, setTarget] = useRemembered("imageTarget", TARGETS, 0);
   const lossy = format !== "image/png";
   const ext = FORMATS.find((f) => f.value === format)!.ext;
 
@@ -232,7 +245,7 @@ function ImageTools({ source, disabled, run }: { source: Source; disabled: boole
       {lossy && !target && (
         <label className={option}>
           <span>Quality {Math.round(quality * 100)}%</span>
-          <input type="range" min={0.3} max={0.95} step={0.05} value={quality} onChange={(e) => setQuality(Number(e.target.value))} className="w-40 accent-primary" />
+          <input type="range" min={0.3} max={0.95} step={0.05} value={quality} onChange={(e) => setQuality(Math.round(Number(e.target.value) * 100) / 100)} className="w-40 accent-primary" />
         </label>
       )}
       </div>
@@ -251,8 +264,8 @@ function ImageTools({ source, disabled, run }: { source: Source; disabled: boole
 }
 
 function PdfTools({ source, disabled, run }: { source: Source; disabled: boolean; run: Run }) {
-  const [level, setLevel] = useState(1);
-  const [target, setTarget] = useState(0);
+  const [level, setLevel] = useRemembered("pdfLevel", LEVELS, 1);
+  const [target, setTarget] = useRemembered("pdfTarget", TARGETS, 0);
   const { scale, quality } = PDF_LEVELS[level];
 
   const compress = () =>

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
+import { THEME_SCRIPT } from "@/lib/prefs";
 import "./globals.css";
+import { ThemeSync } from "./theme-sync";
 
 export const metadata: Metadata = {
   title: "Docs",
@@ -19,8 +21,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${GeistSans.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+    // suppressHydrationWarning: the head script may set data-theme (lib/prefs.ts) before React hydrates
+    <html lang="en" className={`${GeistSans.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body className="min-h-full">
+        <ThemeSync />
+        {children}
+      </body>
     </html>
   );
 }
