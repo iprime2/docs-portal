@@ -6,6 +6,9 @@ import { avatarSrc, type OwnerAccount } from "./account";
 import { audit } from "./audit";
 import { isOwner } from "./owner";
 
+/** How long a sign-in lasts after the last visit: the proxy's session check re-signs the cookie on every request. */
+export const SESSION_DAYS = 7;
+
 // The secret comes from AUTH_SECRET (NEXTAUTH_SECRET is still read, so older deployments keep working).
 export const { handlers, auth } = NextAuth({
   providers: [
@@ -16,7 +19,7 @@ export const { handlers, auth } = NextAuth({
       authorization: { params: { scope: "read:user" } },
     }),
   ],
-  session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
+  session: { strategy: "jwt", maxAge: SESSION_DAYS * 24 * 60 * 60 },
   pages: { signIn: "/signin", error: "/signin" },
   callbacks: {
     signIn: ({ account, profile }) => {
@@ -56,6 +59,18 @@ export async function ownerAccount(): Promise<OwnerAccount | null> {
   if (!session || !isOwner(session.githubId)) return null;
   const login = session.login ?? session.user?.name;
   return { login: typeof login === "string" && login ? login : null, image: avatarSrc(session.user?.image) };
+}
+
+/**
+ * When the owner's sign-in ends if they do not come back, or null for anyone else or a session without a readable
+ * date. Auth.js renews a JWT session on every check, so this is SESSION_DAYS from this request.
+ */
+export async function ownerSessionExpiry(): Promise<Date | null> {
+  await io();
+  const session = await auth();
+  if (!session || !isOwner(session.githubId)) return null;
+  const at = Date.parse(session.expires);
+  return Number.isNaN(at) ? null : new Date(at);
 }
 
 /** For pages: sends anyone but the owner to sign in; returns the owner's account. */
