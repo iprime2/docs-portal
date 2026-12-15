@@ -19,9 +19,9 @@ export type Snapshot = { commit: string; files: RepoFile[]; shas: Map<string, st
 /**
  * About a snapshot, from the same reads (lib/library-health.ts shows them; counts and dates only): when the provider
  * read it (ms), whether the store cut the listing short, how many regular files the deny-list hides (a count, never a
- * name), and the store's token's expiry exactly as the store sent it (GitHub: its `GitHub-Authentication-Token-Expiration`
- * header), in a form `parseTokenExpiration` reads, else the settings page calls it unknown; null when the store sent
- * none or its credential does not expire.
+ * name; the seam adds those it hides itself), and the store's token's expiry exactly as the store sent it (GitHub:
+ * its `GitHub-Authentication-Token-Expiration` header), in a form `parseTokenExpiration` reads, else the settings
+ * page calls it unknown; null when the store sent none or its credential does not expire.
  */
 export type SnapshotFacts = { loadedAt: number; truncated: boolean; hidden: number; tokenExpiration: string | null };
 
@@ -52,14 +52,24 @@ let checked: { raw: Snapshot; deny: string | undefined; safe: Snapshot } | undef
 
 /**
  * The deny-list again, above the provider, so no provider can list or serve a denied file; worked out once per
- * provider snapshot. The routes check a requested path against it too, before asking the source.
+ * provider snapshot. The routes check a requested path against it too, before asking the source. What it hides is
+ * counted in `facts.hidden` with what the provider hid, so the count stays true for a provider that relies on it.
  */
 function withoutDenied(raw: Snapshot): Snapshot {
   const deny = process.env.DENY_PATTERNS;
   if (checked?.raw !== raw || checked.deny !== deny) {
     const denied = makeDenyMatcher(denyPatterns(deny));
     const files = raw.files.filter((f) => !denied(f.path));
-    const safe = files.length === raw.files.length ? raw : { ...raw, files, shas: new Map([...raw.shas].filter(([path]) => !denied(path))) };
+    const hidden = raw.files.length - files.length;
+    const safe =
+      hidden === 0
+        ? raw
+        : {
+            ...raw,
+            files,
+            shas: new Map([...raw.shas].filter(([path]) => !denied(path))),
+            facts: { ...raw.facts, hidden: raw.facts.hidden + hidden },
+          };
     checked = { raw, deny, safe };
   }
   return checked.safe;

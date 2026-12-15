@@ -146,6 +146,15 @@ describe("the GitHub source", () => {
     expect(await getSource().snapshot()).toBe(snapshot); // worked out once per snapshot
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps the provider's facts, and counts the files it hides itself in facts.hidden, so Settings never under-counts", async () => {
+    const plain = await getSource().snapshot();
+    expect(plain.facts).toEqual({ loadedAt: expect.any(Number), truncated: false, hidden: 1, tokenExpiration: null }); // .env, by the provider
+    vi.stubEnv("DENY_PATTERNS", "drafts/**"); // the provider's cached snapshot still lists drafts/plan.txt
+    const snapshot = await getSource().snapshot();
+    expect(snapshot.facts).toEqual({ ...plain.facts, hidden: 2 });
+    expect(plain.facts.hidden).toBe(1); // the provider's own facts are not changed
+  });
 });
 
 describe("key", () => {
