@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { isOwnerSession } from "@/lib/auth";
+import { isOwnerSession, ownerAccount } from "@/lib/auth";
 import { getSnapshot } from "@/lib/github";
 import { sharingEnabled } from "@/lib/share";
 import type { RepoFile } from "@/lib/tree";
@@ -39,9 +39,10 @@ async function listedFiles(): Promise<RepoFile[] | null> {
 }
 
 async function Bar() {
-  if (!(await isOwnerSession())) return null;
+  const account = ownerAccount();
+  if (!(await account)) return null;
   // only whether sharing is on reaches the browser, never SHARE_SECRET
-  return <PreviewBar files={await listedFiles()} sharing={sharingEnabled()} />;
+  return <PreviewBar files={await listedFiles()} sharing={sharingEnabled()} account={account} />;
 }
 
 async function Sidebar() {

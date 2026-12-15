@@ -6,15 +6,21 @@ import { Button } from "@/components/ui/button";
 import { clearPinnedFiles, clearPins } from "@/lib/pins";
 import { clearRecent } from "@/lib/recent";
 
-export function SignOutButton() {
+/** The one way to sign out: in the account menu (app/account-menu.tsx) and on /settings. */
+export function SignOutButton({ className, variant = "ghost" }: { className?: string; variant?: "ghost" | "outline" }) {
   return (
-    <Button variant="ghost" size="icon" onClick={() => {
+    <Button
+      variant={variant}
+      onClick={() => {
         clearRecent(); // these lists stay on this device only while signed in
         clearPins();
         clearPinnedFiles();
         signOut({ redirectTo: "/signin" });
-      }} aria-label="Sign out" title="Sign out" className="text-muted-foreground">
-      <LogOut className="size-5" />
+      }}
+      className={className}
+    >
+      <LogOut />
+      Sign out
     </Button>
   );
 }

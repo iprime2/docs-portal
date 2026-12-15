@@ -109,7 +109,8 @@ test("signing out clears the recent files, pinned folders and pinned files", asy
     localStorage.setItem("pinned-folders", JSON.stringify(["papers"]));
     localStorage.setItem("pinned-files", JSON.stringify(["papers/notes.txt"]));
   });
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("group", { name: "Account" }).getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/signin/);
   for (const key of ["recent-files", "pinned-folders", "pinned-files"]) {
     expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();

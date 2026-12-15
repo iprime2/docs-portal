@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { requireOwner } from "@/lib/auth";
+import { ownerAccount, requireOwner } from "@/lib/auth";
 import { browseHref, parentDir, previewHref } from "@/lib/links";
 import { isSafePath } from "@/lib/paths";
 import { AppBar } from "../app-bar";
-import { SignOutButton } from "../sign-out-button";
 import { Tools } from "./tools";
 
 export default function ToolsPage({ searchParams }: PageProps<"/tools">) {
@@ -28,7 +27,8 @@ async function ToolsFor({ searchParams }: Pick<PageProps<"/tools">, "searchParam
       <AppBar
         title="Compress or convert"
         back={path ? { href: previewHref(path), label: "Back to file" } : { href: browseHref(""), label: "Back to files" }}
-        actions={<SignOutButton />}
+        actions={false}
+        account={ownerAccount()}
       />
       <main className="mx-auto w-full max-w-xl px-4 py-5 sm:py-8">
         <Tools key={path ?? ""} path={path} />

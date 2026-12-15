@@ -40,7 +40,8 @@ describe("sharingEnabled", () => {
     expect(openShareToken(seal({ v: 1, path: PATH, sha: SHA, exp: NOW / 1000 + 60 }), NOW)).toEqual({ ok: false, reason: "off" });
   });
 
-  it.each(["AUTH_SECRET", "NEXTAUTH_SECRET"])("is off when SHARE_SECRET is the same as %s, so one leaked value never opens both", (name) => {
+  // every secret Auth.js may read: next-auth reads AUTH_SECRET or NEXTAUTH_SECRET, @auth/core AUTH_SECRET_1..3 (rotation)
+  it.each(["AUTH_SECRET", "NEXTAUTH_SECRET", "AUTH_SECRET_1", "AUTH_SECRET_2", "AUTH_SECRET_3"])("is off when SHARE_SECRET is the same as %s, so one leaked value never opens both", (name) => {
     vi.stubEnv(name, SECRET);
     expect(sharingEnabled()).toBe(false);
     expect(() => createShareToken(PATH, SHA, 1, NOW)).toThrow();

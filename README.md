@@ -30,7 +30,9 @@ repository. Setup takes about 15 minutes and needs no server or database.
   path**. You can't cancel one link, only all of them at once. Every link made and every tap is in the audit log.
   See "Share a file".
 - **The settings live in Vercel, not in the code.** Your token, secrets and user ID are environment variables
-  that only your production deployment can read.
+  that only your production deployment can read. Your GitHub picture at the top right of every page opens a menu
+  with **Settings** (whether GitHub can be reached and whether share links are on, read-only), **Storage** and
+  **Sign out**.
 
 ## Set it up for yourself
 
@@ -99,7 +101,7 @@ In your Vercel project: **Settings → Environment Variables**. Add each variabl
 | `GITHUB_TOKEN` | the fine-grained token (step 6) |
 | `DOCS_REPO` | your documents repository as `owner/name`, for example `your-username/my-documents` |
 | `DENY_PATTERNS` | optional: more files to hide, as comma-separated patterns, for example `**/old/**,*.kdbx` |
-| `SHARE_SECRET` | optional, turns on share links (see "Share a file"): another long random string, made the same way as `AUTH_SECRET` but not the same value (if it is the same, sharing stays off). Leave it unset to keep sharing off |
+| `SHARE_SECRET` | optional, turns on share links (see "Share a file"): another long random string, made the same way as `AUTH_SECRET` but not the same value (if it equals `AUTH_SECRET`, `NEXTAUTH_SECRET` or `AUTH_SECRET_1` to `AUTH_SECRET_3`, sharing stays off). Leave it unset to keep sharing off |
 
 Leave `AUTH_URL` unset on Vercel; it is only for running the app on your own computer. A deployment set up
 before the move to Auth.js v5 may still use `NEXTAUTH_SECRET`; it keeps working.
@@ -126,13 +128,14 @@ your token. A preview without settings simply cannot sign in or list files.
 | A file is missing from the list | It is hidden by the built-in rules or `DENY_PATTERNS` | Rename it, or change `DENY_PATTERNS` |
 | A preview deployment cannot sign in | Expected: settings are for Production only | Use your production address |
 | A share link answers "Not found" | It expired; the file was changed, renamed, moved, deleted or hidden since; or `SHARE_SECRET` was changed or removed | Make a new link. The audit log's `share_refused` line says which (`reason`) |
-| No "Share a link" in a file's menu | `SHARE_SECRET` is unset, shorter than 32 characters, the same as `AUTH_SECRET`, or was added after the last deploy | Set it (step 7), then redeploy |
+| No "Share a link" in a file's menu | `SHARE_SECRET` is unset, shorter than 32 characters, the same as `AUTH_SECRET` (or another Auth.js secret, step 7), or was added after the last deploy | Set it (step 7), then redeploy |
 
 ## Share a file (optional)
 Give someone without an account one file, for a while.
 
 1. **Turn it on once:** add `SHARE_SECRET` in Vercel (step 7; for example the output of `openssl rand -base64 32`),
-   then redeploy.
+   then redeploy. Check that deploy, and each later update: `curl -sI https://your-docs.vercel.app/api/share/x` (with
+   your SITE) should show exactly one `content-security-policy` header, starting `default-src 'none'`.
 2. **Make a link:** open the file, then **Share a link** (on a phone, behind **⋮**), and choose **1 hour**,
    **24 hours** or **7 days**. The link is copied; paste it into a message. The app says until when it works.
 3. **What they get:** a page that says "A file was shared with you." and nothing else, with one button, **Open
@@ -179,7 +182,7 @@ settings stay in Vercel. Glance at the new commits first.
   as UptimeRobot at the same address.
 - **Check the speed targets:** now and then, on your own phone on mobile data, sign in to the live site and time
   opening the home page, then a folder, then downloading a file of about 30 MB (the biggest files are listed on
-  the Storage page, linked from the home page). Expect each page in under 2 s and the document in about 10 s. The
+  the Storage page, linked from the home page and the account menu). Expect each page in under 2 s and the document in about 10 s. The
   e2e tests check the 2 s on every pull request, against a fake GitHub on the same machine; only this check
   covers a real phone and network. If it is slow, look at Vercel → the project → Logs for slow or failing
   requests, and try again on Wi-Fi to tell your network from the site.
@@ -205,7 +208,7 @@ settings stay in Vercel. Glance at the new commits first.
   | `download_failed` | GitHub failed or did not answer; `status` is GitHub's HTTP status (504: no answer in time), or absent for an error in the app. |
   | `share_created` | You made a share link; `hours` is how long it works (1, 24 or 168). |
   | `share_opened` | Someone tapped **Open the file** on a share link's page and was sent to the file. Only opening the page (a chat app's preview, a mail scanner) logs nothing. |
-  | `share_refused` | A share link was refused with "Not found". `reason`: `expired`; `changed` (the file's content changed); `missing` (renamed, moved, deleted or hidden); `invalid` (not a link this app made with the current `SHARE_SECRET`: mistyped, cut short, guessed, or from before a change of it); `off` (no usable `SHARE_SECRET`: unset, shorter than 32 characters, or the same as `AUTH_SECRET`). A `ref` is there when the link named a file. |
+  | `share_refused` | A share link was refused with "Not found". `reason`: `expired`; `changed` (the file's content changed); `missing` (renamed, moved, deleted or hidden); `invalid` (not a link this app made with the current `SHARE_SECRET`: mistyped, cut short, guessed, or from before a change of it); `off` (no usable `SHARE_SECRET`: unset, shorter than 32 characters, or the same as `AUTH_SECRET` or another Auth.js secret). A `ref` is there when the link named a file. |
   | `share_failed` | A good share link, but GitHub failed or did not answer; `status` as for `download_failed`. |
 
   **Which file is a `ref`?** The first 16 hex characters of an HMAC-SHA256 of the file's path, keyed from
@@ -223,10 +226,13 @@ settings stay in Vercel. Glance at the new commits first.
   A deployment keeps the settings it was built with, so promoting or rolling back to one built before the change
   brings the old `SHARE_SECRET` back, and every link it cancelled works again (see Rollback).
 - **Sign everyone out:** rotate `AUTH_SECRET` (or `NEXTAUTH_SECRET`, if that is the one set) in Vercel and redeploy; every session ends at once. If your
-  GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app.
+  GitHub account itself is compromised, also change `ALLOWED_GITHUB_ID` or revoke the OAuth app. As with
+  `SHARE_SECRET`, promoting or rolling back to a deployment built before the change brings the old value back, and
+  every session it ended works again (see Rollback).
 - **Rollback:** Vercel → Deployments → the previous production deployment → **Promote**. If you changed
-  `SHARE_SECRET` to cancel share links, promote only a deployment built after that change. If you must roll back
-  past it, then change (or remove) `SHARE_SECRET` again and redeploy.
+  `SHARE_SECRET` to cancel share links, or `AUTH_SECRET` (or `ALLOWED_GITHUB_ID`) to sign everyone out, promote only
+  a deployment built after that change. If you must roll back past it, then change that setting again (or remove
+  `SHARE_SECRET`) and redeploy.
 
 ## Security checks
 Every pull request runs the `Security` workflow next to CI: dependency checks (registry, hashes, signatures, known

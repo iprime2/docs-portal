@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireOwner } from "@/lib/auth";
+import { ownerAccount, requireOwner } from "@/lib/auth";
 import { findDuplicates, type DuplicateGroup } from "@/lib/duplicates";
 import { getSnapshot, type Snapshot } from "@/lib/github";
 import { parentDir, previewHref } from "@/lib/links";
@@ -34,7 +34,7 @@ async function DuplicateFiles() {
 
   return (
     <>
-      <AppBar title="Duplicate files" back={{ href: "/browse", label: "Back to files" }} />
+      <AppBar title="Duplicate files" back={{ href: "/browse", label: "Back to files" }} account={ownerAccount()} />
       <main className="mx-auto w-full max-w-5xl space-y-6 px-4 pt-5 pb-16 sm:pt-8">
         {!found ? (
           <Notice role="alert" icon={<TriangleAlert />} title="Could not reach GitHub" text="Try again in a minute." />

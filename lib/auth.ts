@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
+import { avatarSrc, type OwnerAccount } from "./account";
 import { audit } from "./audit";
 import { isOwner } from "./owner";
 
@@ -25,11 +26,15 @@ export const { handlers, auth } = NextAuth({
       else audit("signin_refused", { login: profile?.login });
       return allowed;
     },
+    // the login is for the account menu; Auth.js itself keeps the GitHub avatar as `picture` (session.user.image)
     jwt: ({ token, profile }) => {
-      if (profile) token.githubId = String(profile.id);
+      if (profile) {
+        token.githubId = String(profile.id);
+        token.login = typeof profile.login === "string" ? profile.login : undefined;
+      }
       return token;
     },
-    session: ({ session, token }) => ({ ...session, githubId: token.githubId }),
+    session: ({ session, token }) => ({ ...session, githubId: token.githubId, login: token.login }),
   },
 });
 
@@ -40,9 +45,22 @@ export async function isOwnerSession(): Promise<boolean> {
   return isOwner(session?.githubId);
 }
 
-/** For pages: sends anyone but the owner to sign in. */
-export async function requireOwner(callbackUrl = "/browse"): Promise<void> {
-  if (!(await isOwnerSession())) {
-    redirect(`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`);
-  }
+/**
+ * The owner's login and avatar for the bar, or null for anyone else. Same check as `isOwnerSession`. A session
+ * from before logins were kept falls back to its GitHub name (the login when the profile sets no name) until the
+ * next sign-in. Pages pass the promise unawaited to `AppBar`, which shows the menu once it resolves.
+ */
+export async function ownerAccount(): Promise<OwnerAccount | null> {
+  await io();
+  const session = await auth();
+  if (!session || !isOwner(session.githubId)) return null;
+  const login = session.login ?? session.user?.name;
+  return { login: typeof login === "string" && login ? login : null, image: avatarSrc(session.user?.image) };
+}
+
+/** For pages: sends anyone but the owner to sign in; returns the owner's account. */
+export async function requireOwner(callbackUrl = "/browse"): Promise<OwnerAccount> {
+  const account = await ownerAccount();
+  if (!account) redirect(`/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  return account;
 }

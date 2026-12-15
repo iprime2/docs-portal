@@ -25,9 +25,10 @@ for (const { why, path, message } of missing) {
       await expect(bar.getByRole("heading", { name: "File not found", exact: true })).toBeVisible();
       await expect(bar.getByRole("link", { name: "Home", exact: true })).toBeVisible();
       await expect(bar.getByRole("link", { name: "Back to folder" })).toBeVisible();
-      // nothing else in the bar, shown or folded away: no Download, More, Pin, Share, Print, Copy link or Tools
-      await expect(bar.locator("a")).toHaveCount(2);
-      await expect(bar.locator("button")).toHaveCount(0);
+      // nothing else in the bar, shown or folded away, but the account menu that ends every bar: no Download, More,
+      // Pin, Share, Print, Copy link or Tools
+      const controls = await bar.locator("a, button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim()));
+      expect(controls).toEqual(["Home", "Back to folder", "Account", "Settings", "Storage", "Sign out"]);
       await expect(page.getByRole("link", { name: "Download", exact: true })).toHaveCount(0);
       await expect(bar).not.toContainText(path.split("/").pop()!);
     }
