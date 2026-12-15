@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireOwner } from "@/lib/auth";
+import { ownerAccount, requireOwner } from "@/lib/auth";
 import { asFilter, FILTERS, fileGroup, previewKind, type FilterGroup } from "@/lib/filetypes";
 import { getSnapshot, type Snapshot } from "@/lib/github";
 import { browseHref, parentDir, previewHref, searchHref } from "@/lib/links";
@@ -64,7 +64,7 @@ async function Browse({ searchParams }: Pick<PageProps<"/browse">, "searchParams
 
   return (
     <>
-      <AppBar title={title} back={back}>
+      <AppBar title={title} back={back} account={ownerAccount()}>
         {!home && (
           <>
             <SearchForm query={query} type={type} />

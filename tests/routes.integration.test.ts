@@ -10,7 +10,9 @@ import { createShareToken, openShareToken } from "@/lib/share";
 
 const session = vi.hoisted(() => vi.fn());
 type SignIn = (params: { account: { provider: string } | null; profile?: Record<string, unknown> }) => unknown;
-const nextAuth = vi.hoisted(() => ({ config: undefined as undefined | { callbacks: { signIn: SignIn } } }));
+type Jwt = (params: { token: Record<string, unknown>; profile?: Record<string, unknown> }) => Record<string, unknown>;
+type SessionCallback = (params: { session: Record<string, unknown>; token: Record<string, unknown> }) => Record<string, unknown>;
+const nextAuth = vi.hoisted(() => ({ config: undefined as undefined | { callbacks: { signIn: SignIn; jwt: Jwt; session: SessionCallback } } }));
 vi.mock("next-auth", () => ({
   default: (config: typeof nextAuth.config) => {
     nextAuth.config = config;
@@ -583,6 +585,33 @@ describe("sign-in (Auth.js signIn callback)", () => {
     expect(rest).toEqual([]);
     expect(only.event).toBe("signin_refused");
     expect(Object.keys(only).filter((k) => k !== "login")).toEqual(["audit", "event", "at"]);
+  });
+});
+
+describe("session contents (Auth.js jwt and session callbacks)", () => {
+  const jwt: Jwt = (params) => nextAuth.config!.callbacks.jwt(params);
+  const toSession: SessionCallback = (params) => nextAuth.config!.callbacks.session(params);
+  // what Auth.js puts in the token at sign-in from GitHub's profile, before the callback
+  const signedIn = { sub: "1001", name: "Made Up", email: "owner@example.com", picture: "https://avatars.githubusercontent.com/u/1001?v=4" };
+
+  it("keeps the GitHub ID and login from the profile at sign-in, and nothing else of it", () => {
+    const token = jwt({ token: { ...signedIn }, profile: { id: 1001, login: "made-up-owner", bio: "about me", company: "Made Up Ltd" } });
+    expect(token).toEqual({ ...signedIn, githubId: "1001", login: "made-up-owner" });
+  });
+
+  it("leaves the token as it is on later requests", () => {
+    const token = { ...signedIn, githubId: "1001", login: "made-up-owner" };
+    expect(jwt({ token: { ...token } })).toEqual(token);
+  });
+
+  it("keeps no login that is not a string", () => {
+    expect(jwt({ token: { ...signedIn }, profile: { id: 1001, login: { evil: true } } }).login).toBeUndefined();
+  });
+
+  it("puts the GitHub ID and login in the session, beside Auth.js's picture", () => {
+    const user = { name: "Made Up", email: "owner@example.com", image: signedIn.picture };
+    const result = toSession({ session: { user, expires: "2030-01-01T00:00:00.000Z" }, token: { ...signedIn, githubId: "1001", login: "made-up-owner" } });
+    expect(result).toEqual({ user, expires: "2030-01-01T00:00:00.000Z", githubId: "1001", login: "made-up-owner" });
   });
 });
 
