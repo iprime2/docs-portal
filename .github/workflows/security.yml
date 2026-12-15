@@ -83,7 +83,7 @@ jobs:
         run: |
           files=$(git diff --name-only "$BASE"...HEAD -- \
             .github .npmrc package.json package-lock.json next.config.ts proxy.ts \
-            lib/auth.ts lib/owner.ts lib/paths.ts lib/github.ts app/api \
+            lib/auth.ts lib/owner.ts lib/paths.ts lib/source.ts lib/github.ts app/api \
             .claude AGENTS.md CLAUDE.md)
           if [ -z "$files" ]; then echo "No security-sensitive files changed."; exit 0; fi
           {
