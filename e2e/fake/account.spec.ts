@@ -31,11 +31,11 @@ test("the menu shows the login and opens Settings, which shows the app's status"
   await expect(status(page, "Signed in as")).toHaveText(LOGIN);
   await expect(status(page, "Documents")).toHaveText(/^GitHub repository\s*Reachable$/);
   await expect(status(page, "Share links")).toHaveText("On"); // the fake apps have a made-up SHARE_SECRET
-  await expect(status(page, "Appearance")).toHaveText("Follows your device (light or dark)");
   await expect(page.getByRole("link", { name: "Which ones there are" })).toHaveAttribute("href", /#7-add-the-settings-to-vercel$/);
-  // nothing editable, and no repository or file name (by role: the page navigated from stays in the DOM, hidden)
+  // the status is read-only (this device's own preferences are below it, e2e/fake/device-settings.spec.ts), and
+  // no repository or file name (by role: the page navigated from stays in the DOM, hidden)
   const main = page.getByRole("main");
-  await expect(main.locator("input, select, textarea")).toHaveCount(0);
+  await expect(main.locator("dl").locator("input, select, textarea")).toHaveCount(0);
   for (const name of ["e2e/docs", "papers", "notes.txt"]) await expect(main).not.toContainText(name);
 });
 
