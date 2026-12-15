@@ -1,9 +1,24 @@
 @import "tailwindcss";
 
 /*
+ * Dark mode follows the device (prefers-color-scheme) unless this browser chose Light or Dark on /settings:
+ * `data-theme` on <html>, set before the first paint by the script in app/layout.tsx (lib/prefs.ts). Both the
+ * tokens below and `dark:` classes use this one variant.
+ */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme="light"], [data-theme="light"] *)) {
+      @slot;
+    }
+  }
+}
+
+/*
  * shadcn/ui "neutral" theme (tokens as in shadcn's own globals.css) plus one brand colour for the logo and folders.
- * Dark mode follows the device (prefers-color-scheme), so there is no theme script. Components use these names,
- * never raw colours.
+ * Components use these names, never raw colours.
  */
 :root {
   --radius: 0.625rem;
@@ -27,10 +42,8 @@
   --ring: oklch(0.708 0 0);
   --brand: oklch(0.546 0.245 262.881); /* blue-600, the logo's colour */
   --brand-soft: oklch(0.97 0.014 254.604); /* blue-50 */
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
+  @variant dark {
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
