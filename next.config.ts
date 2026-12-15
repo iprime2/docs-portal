@@ -7,21 +7,22 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-  { key: "Content-Security-Policy", value: contentSecurityPolicy() },
+  { key: "Content-Security-Policy", value: contentSecurityPolicy({ avatars: true }) },
 ];
 
 /**
  * Scripts, requests, frames and workers only from this site, GitHub's download host (previews, zips and
  * tools fetch through the download route's redirect) and local blob: URLs. Next.js needs inline scripts
- * without per-request nonces; `next dev` also needs eval and its reload socket.
+ * without per-request nonces; `next dev` also needs eval and its reload socket. `avatars`: images from GitHub's
+ * avatar host too, for the account menu (lib/account.ts); never on the public sign-in page.
  */
-function contentSecurityPolicy() {
+function contentSecurityPolicy({ avatars }: { avatars: boolean }) {
   const dev = process.env.NODE_ENV !== "production";
   return [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data:${avatars ? " https://avatars.githubusercontent.com" : ""}`,
     "font-src 'self' data:",
     `connect-src 'self' https://raw.githubusercontent.com${dev ? " ws:" : ""}`,
     "frame-src blob:",
@@ -60,8 +61,10 @@ const nextConfig: NextConfig = {
   },
   headers: async () => [
     { source: "/:path*", headers: securityHeaders },
-    // a later entry replaces the same header: the share link's page gets its own policy, every other page keeps the one above
+    // a later entry replaces the same header: the share link's page gets its own policy, and the public sign-in page
+    // the same one as above without the avatar host, so it loads nothing from other sites; every other page keeps it
     { source: "/api/share/:token", headers: [{ key: "Content-Security-Policy", value: sharePagePolicy }] },
+    { source: "/signin", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy({ avatars: false }) }] },
   ],
   redirects: async () => [{ source: "/", destination: "/browse", permanent: false }],
 };

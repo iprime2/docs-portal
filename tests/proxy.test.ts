@@ -69,7 +69,7 @@ describe("proxy", () => {
 
   it("exempts only the public paths", () => {
     for (const open of ["/signin", "/api/health", "/api/auth/session", "/icon.svg", "/manifest.webmanifest", "/api/share/AbC-12_x"]) expect(gated(open), open).toBe(false);
-    for (const path of ["/browse", "/preview", "/api/download", "/api/healthz", "/signin/x", "/api/health/x"]) expect(gated(path), path).toBe(true);
+    for (const path of ["/browse", "/preview", "/settings", "/api/download", "/api/healthz", "/signin/x", "/api/health/x"]) expect(gated(path), path).toBe(true);
   });
 
   it("exempts a share link's path only: making a link, and every near miss, stays behind the gate", () => {
@@ -148,6 +148,25 @@ describe("security headers", () => {
     for (const path of ["/api/share", "/api/share/a/b"]) {
       const headers = await headersFor(path);
       expect(headers.get("content-security-policy"), path).toBe(policy);
+      for (const [name, value] of Object.entries(global)) expect(headers.get(name), `${path} ${name}`).toBe(value);
+    }
+  });
+
+  it("lets signed-in pages show GitHub's avatar, from that one host only", async () => {
+    for (const path of ["/browse", "/preview", "/settings", "/storage", "/tools", "/signin/x"]) {
+      const policy = (await headersFor(path)).get("content-security-policy");
+      expect(policy, path).toContain("; img-src 'self' blob: data: https://avatars.githubusercontent.com; ");
+      expect(policy!.match(/https:\/\/[^\s;]+/g), path).toEqual(["https://avatars.githubusercontent.com", "https://raw.githubusercontent.com", "https://github.com"]);
+    }
+  });
+
+  it("keeps the avatar host out of the public sign-in page's CSP, as its only one, with the other global headers", async () => {
+    const signedIn = (await headersFor("/browse")).get("content-security-policy")!;
+    for (const path of ["/signin", "/signin?error=AccessDenied&callbackUrl=%2Fbrowse"]) {
+      const headers = await headersFor(path);
+      const policy = headers.get("content-security-policy");
+      expect(policy, path).toBe(signedIn.replace(" https://avatars.githubusercontent.com", ""));
+      expect(policy, path).toContain("; img-src 'self' blob: data:; ");
       for (const [name, value] of Object.entries(global)) expect(headers.get(name), `${path} ${name}`).toBe(value);
     }
   });

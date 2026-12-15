@@ -74,7 +74,10 @@ test("the public sign-in page names nothing private and calls no other site", as
   const origins = new Set<string>();
   page.on("request", (req) => origins.add(new URL(req.url()).origin));
   await page.setViewportSize({ width: 1280, height: 800 }); // the wide layout shows the most text
-  await page.goto("/signin");
+  const res = await page.goto("/signin");
+  // signed-in pages may show GitHub's avatar; this page's policy does not let it, or anything else, load
+  expect(res?.headers()["content-security-policy"]).toContain("img-src 'self' blob: data:;");
+  expect(res?.headers()["content-security-policy"]).not.toContain("avatars.githubusercontent.com");
   await expect(page.getByRole("button", { name: /sign in with github/i })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect([...origins]).toEqual([new URL(baseURL!).origin]);
