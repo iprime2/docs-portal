@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { getSource } from "./lib/source";
+
+/** Where the documents' download links point (GitHub's download host): previews, zips, tools and share links go there. */
+const downloads = getSource().downloadOrigin;
 
 const securityHeaders = [
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
@@ -11,7 +15,7 @@ const securityHeaders = [
 ];
 
 /**
- * Scripts, requests, frames and workers only from this site, GitHub's download host (previews, zips and
+ * Scripts, requests, frames and workers only from this site, the source's download host (previews, zips and
  * tools fetch through the download route's redirect) and local blob: URLs. Next.js needs inline scripts
  * without per-request nonces; `next dev` also needs eval and its reload socket. `avatars`: images from GitHub's
  * avatar host too, for the account menu (lib/account.ts); never on the public sign-in page.
@@ -24,7 +28,7 @@ function contentSecurityPolicy({ avatars }: { avatars: boolean }) {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' blob: data:${avatars ? " https://avatars.githubusercontent.com" : ""}`,
     "font-src 'self' data:",
-    `connect-src 'self' https://raw.githubusercontent.com${dev ? " ws:" : ""}`,
+    `connect-src 'self' ${downloads}${dev ? " ws:" : ""}`,
     "frame-src blob:",
     "worker-src 'self' blob:",
     "object-src 'none'",
@@ -36,13 +40,13 @@ function contentSecurityPolicy({ avatars }: { avatars: boolean }) {
 
 /**
  * A share link's page (app/api/share/[token]/route.ts) loads nothing and runs no script. Its one form posts back to
- * the link, which answers with a redirect to GitHub's download host; browsers check that redirect against
+ * the link, which answers with a redirect to the source's download host; browsers check that redirect against
  * form-action too, so this page alone allows that host there.
  */
 const sharePagePolicy = [
   "default-src 'none'",
   "style-src 'unsafe-inline'",
-  "form-action 'self' https://raw.githubusercontent.com",
+  `form-action 'self' ${downloads}`,
   "base-uri 'none'",
   "frame-ancestors 'none'",
 ].join("; ");
