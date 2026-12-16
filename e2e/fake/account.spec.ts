@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signInAs } from "../session";
+import { SESSION_COOKIE, signInAs } from "../session";
 
 // The account menu at the end of every bar, and /settings, against e2e/fake-github.mts (repository e2e/docs):
 // a made-up login, no picture (so the avatar is the login's first letter), made-up files only.
@@ -93,6 +93,37 @@ test("Sign out on the settings page ends the session too", async ({ page }) => {
   await page.goto("/settings");
   await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/signin/);
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/signin\?callbackUrl=%2Fsettings$/);
+});
+
+test("a page load renews the sign-in for 7 days; Next.js's prefetches leave the cookie alone", async ({ page }) => {
+  const prefetch = page.waitForResponse((res) => res.url().includes("_rsc="));
+  await page.goto("/browse");
+  // e2e/session.ts puts in a cookie without an expiry: the page load gave it one, 7 days ahead
+  const session = (await page.context().cookies()).find((c) => c.name === SESSION_COOKIE);
+  expect(Math.abs(session!.expires * 1000 - (Date.now() + 7 * 24 * 60 * 60 * 1000))).toBeLessThan(5 * 60 * 1000);
+  expect((await (await prefetch).headerValue("set-cookie")) ?? "").not.toContain(`${SESSION_COOKIE}=`);
+});
+
+test("Sign out holds when a request sent before it is answered after it", async ({ page }) => {
+  // Next.js prefetches links in the background: the bar's as the page loads, the menu's as it opens. On a slow
+  // phone one of them can still be on its way when Sign out answers. Hold their answers like a slow network would,
+  // and let them land on the old page after Sign out's answer, before /signin loads.
+  const held: (() => Promise<void>)[] = [];
+  await page.route(/[?&]_rsc=/, async (route) => {
+    const response = await route.fetch(); // the app answers now, while the session is still valid
+    held.push(() => route.fulfill({ response }).catch(() => {})); // the page may have aborted it meanwhile
+  });
+  await page.route(/\/signin(\?|$)/, async (route) => {
+    await Promise.all(held.splice(0).map((land) => land()));
+    await route.continue();
+  });
+  await page.goto("/settings");
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL(/\/signin/);
+  expect((await page.context().cookies()).map((c) => c.name)).not.toContain(SESSION_COOKIE);
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/signin\?callbackUrl=%2Fsettings$/);
 });
