@@ -6,7 +6,10 @@ import { avatarSrc, type OwnerAccount } from "./account";
 import { audit } from "./audit";
 import { isOwner } from "./owner";
 
-/** How long a sign-in lasts after the last visit: the proxy's session check re-signs the cookie on every request. */
+/**
+ * How long a sign-in lasts after the last visit: the proxy's session check re-signs the cookie on every page load
+ * (never on a fetch, which could land after Sign out: proxy.ts).
+ */
 export const SESSION_DAYS = 7;
 
 // The secret comes from AUTH_SECRET (NEXTAUTH_SECRET is still read, so older deployments keep working).
@@ -63,7 +66,8 @@ export async function ownerAccount(): Promise<OwnerAccount | null> {
 
 /**
  * When the owner's sign-in ends if they do not come back, or null for anyone else or a session without a readable
- * date. Auth.js renews a JWT session on every check, so this is SESSION_DAYS from this request.
+ * date: SESSION_DAYS from this request. The proxy renews the cookie on page loads only, so after a client-side
+ * navigation the real end is earlier by the time since the last page load (shown as a day, it rarely differs).
  */
 export async function ownerSessionExpiry(): Promise<Date | null> {
   await io();
