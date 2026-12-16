@@ -6,9 +6,10 @@ import { Maximize2 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { loadPdfjs } from "@/lib/pdfjs";
 import { MAX_THUMBS, THUMB_WIDTH, thumbCount, thumbScale } from "@/lib/thumbs";
+import { ToolsDialog } from "./tools-dialog";
 
 /** The browser's own PDF viewer, with a strip of page thumbnails drawn by pdf.js to jump to a page. */
-export function PdfView({ url, blob }: { url: string; blob: Blob }) {
+export function PdfView({ path, url, blob }: { path: string; url: string; blob: Blob }) {
   const [page, setPage] = useState(1);
   return (
     <>
@@ -20,7 +21,7 @@ export function PdfView({ url, blob }: { url: string; blob: Blob }) {
         title="PDF preview"
         className="min-h-[72dvh] w-full flex-1 rounded-xl border bg-white shadow-xs"
       />
-      <PageStrip blob={blob} current={page} onPick={setPage} />
+      <PageStrip path={path} blob={blob} current={page} onPick={setPage} />
       <a href={url} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline", className: "mt-3 self-start" })}>
         <Maximize2 />
         Open full screen
@@ -31,8 +32,9 @@ export function PdfView({ url, blob }: { url: string; blob: Blob }) {
 
 type Doc = { pdf: PDFDocumentProxy; ratio: number };
 
-function PageStrip({ blob, current, onPick }: { blob: Blob; current: number; onPick: (n: number) => void }) {
+function PageStrip({ path, blob, current, onPick }: { path: string; blob: Blob; current: number; onPick: (n: number) => void }) {
   const [doc, setDoc] = useState<Doc | null>(null);
+  const [locked, setLocked] = useState(false);
   const strip = useRef<HTMLUListElement>(null);
   // One page is drawn at a time, so a long document does not flood the worker.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -49,8 +51,9 @@ function PageStrip({ blob, current, onPick }: { blob: Blob; current: number; onP
       const pdf = await task.promise;
       const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
       if (!cancelled) setDoc({ pdf, ratio: first.height / first.width });
-    })().catch(() => {
-      // damaged or password-protected: no strip; the frame shows what the browser can
+    })().catch((err: unknown) => {
+      // no strip; the frame shows what the browser can (its own viewer asks for a password)
+      if (!cancelled && err instanceof Error && err.name === "PasswordException") setLocked(true);
     });
     return () => {
       cancelled = true;
@@ -58,6 +61,14 @@ function PageStrip({ blob, current, onPick }: { blob: Blob; current: number; onP
     };
   }, [blob]);
 
+  if (locked) {
+    return (
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+        <p>This PDF is password-protected, so it has no page thumbnails here.</p>
+        <ToolsDialog path={path} unlock />
+      </div>
+    );
+  }
   if (!doc || doc.pdf.numPages < 2) return null;
   const count = thumbCount(doc.pdf.numPages);
   return (
