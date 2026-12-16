@@ -20,9 +20,10 @@ const gated = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig
 
 let cookies: Record<string, string>;
 beforeAll(async () => {
-  const session = async (githubId?: string) =>
-    `${COOKIE}=${await encode({ token: githubId ? { sub: githubId, githubId } : { sub: "x" }, secret: SECRET, salt: COOKIE })}`;
-  cookies = { owner: await session("1001"), other: await session("2002"), noId: await session() };
+  const session = async (githubId?: string, more = {}) =>
+    `${COOKIE}=${await encode({ token: githubId ? { sub: githubId, githubId, ...more } : { sub: "x" }, secret: SECRET, salt: COOKIE })}`;
+  // `big`: a made-up claim long enough that Auth.js splits the renewed cookie into chunks (authjs.session-token.0, .1)
+  cookies = { owner: await session("1001"), other: await session("2002"), noId: await session(), big: await session("1001", { login: "x".repeat(5000) }) };
 });
 
 // Auth.js logs a forged cookie as an error; nothing logged may carry a path or a cookie.
@@ -37,11 +38,19 @@ afterEach(() => {
   spies.forEach((s) => s.mockRestore());
 });
 
-async function call(path: string, who?: "owner" | "other" | "noId" | "forged") {
+async function call(path: string, who?: "owner" | "other" | "noId" | "big" | "forged", headers: Record<string, string> = {}) {
   const cookie = who === "forged" ? `${COOKIE}=not-a-real-token` : who ? cookies[who] : undefined;
-  const req = new NextRequest(`http://localhost${path}`, { headers: cookie ? { cookie } : {} });
+  const req = new NextRequest(`http://localhost${path}`, { headers: { ...headers, ...(cookie ? { cookie } : {}) } });
   return (await (proxy as unknown as (r: NextRequest, ctx: unknown) => Promise<Response>)(req, {}))!;
 }
+
+// What browsers send with a page load, and with fetch() (Next.js's link prefetches and client-side navigations, and
+// the app's own fetch calls).
+const PAGE_LOAD = { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" };
+const FETCH = { "sec-fetch-dest": "empty", "sec-fetch-mode": "cors" };
+/** The session cookie (or its chunks) a response sets, by name. */
+const sessionCookies = (res: Response) => res.headers.getSetCookie().filter((c) => /^authjs\.session-token(\.\d+)?=/.test(c));
+const DAY = 24 * 60 * 60 * 1000;
 
 describe("proxy", () => {
   it("lets the owner through to pages and the API", async () => {
@@ -49,6 +58,53 @@ describe("proxy", () => {
       const res = await call(path, "owner");
       expect(res.headers.get("x-middleware-next")).toBe("1");
       expect(res.status).toBe(200);
+    }
+  });
+
+  it("renews the owner's session for 7 days on a page load", async () => {
+    const res = await call("/browse", "owner", PAGE_LOAD);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    const renewed = sessionCookies(res);
+    expect(renewed).toHaveLength(1);
+    expect(renewed[0]).toMatch(/^authjs\.session-token=[^;]+;/);
+    const expires = Date.parse(/;\s*Expires=([^;]+)/i.exec(renewed[0])![1]);
+    expect(Math.abs(expires - (Date.now() + 7 * DAY))).toBeLessThan(60_000);
+  });
+
+  it.each([
+    ["a fetch (prefetch, client-side navigation, the app's own calls)", "/browse", FETCH],
+    ["an API fetch", "/api/download?path=papers%2Fa.pdf", FETCH],
+    ["a speculative page load (prefetch or prerender)", "/browse", { ...PAGE_LOAD, "sec-purpose": "prefetch;prerender" }],
+    ["a request without Sec-Fetch headers", "/browse", {}],
+  ])("never sets the session cookie on %s: one answered after Sign out would undo it", async (_, path, headers) => {
+    const res = await call(path, "owner", headers);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(sessionCookies(res)).toEqual([]);
+    // Auth.js's other cookies are left as they are
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("authjs.csrf-token="))).toBe(true);
+  });
+
+  it("treats a session split into chunks the same way: every chunk on a page load, none on a fetch", async () => {
+    const written = sessionCookies(await call("/browse", "big", PAGE_LOAD)).filter((c) => !/^[^=]+=;/.test(c)); // not the clears
+    expect(written.map((c) => c.split("=")[0]).sort()).toEqual(["authjs.session-token.0", "authjs.session-token.1"]);
+    expect(sessionCookies(await call("/browse", "big", FETCH))).toEqual([]);
+  });
+
+  it("does the same with the __Secure- cookie Auth.js uses on https, as in production", async () => {
+    const name = `__Secure-${COOKIE}`;
+    const cookie = `${name}=${await encode({ token: { sub: "1001", githubId: "1001" }, secret: SECRET, salt: name })}`;
+    const names = async (headers: Record<string, string>) => {
+      const req = new NextRequest("https://localhost/browse", { headers: { ...headers, cookie } });
+      const res = (await (proxy as unknown as (r: NextRequest, ctx: unknown) => Promise<Response>)(req, {}))!;
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+      return res.headers.getSetCookie().map((c) => c.split("=")[0]);
+    };
+    vi.stubEnv("AUTH_URL", "https://localhost");
+    try {
+      expect(await names(PAGE_LOAD)).toContain(name);
+      expect(await names(FETCH)).not.toContain(name);
+    } finally {
+      vi.stubEnv("AUTH_URL", "http://localhost");
     }
   });
 
