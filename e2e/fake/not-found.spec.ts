@@ -26,7 +26,9 @@ for (const { why, path, message } of missing) {
       await expect(bar.getByRole("link", { name: "Home", exact: true })).toBeVisible();
       await expect(bar.getByRole("link", { name: "Back to folder" })).toBeVisible();
       // nothing else in the bar, shown or folded away, but the account menu that ends every bar: no Download, More,
-      // Pin, Share, Print, Copy link or Tools
+      // Pin, Share, Print, Copy link or Tools. The menu can appear a few milliseconds after Home and Back to folder,
+      // so wait for it before reading the bar once.
+      await expect(bar.getByRole("button", { name: "Account", exact: true })).toBeVisible();
       const controls = await bar.locator("a, button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim()));
       expect(controls).toEqual(["Home", "Back to folder", "Account", "Settings", "Storage", "Sign out"]);
       await expect(page.getByRole("link", { name: "Download", exact: true })).toHaveCount(0);
